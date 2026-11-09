@@ -1,8 +1,21 @@
+# Dependencies
 node_modules/
+
+# Firebase & Secret Keys
 scripts/serviceAccount.json
 scripts/serviceAccount*.json
 .firebase/
 firebase-debug.log
+firebase-debug*.log
+
+# Editor & Tooling
+.kilo/
+.vscode/
+.idea/
+
+# OS & Temp Files
 .DS_Store
 Thumbs.db
-.kilo/plans
+*.bak
+*.tmp
+*.log
