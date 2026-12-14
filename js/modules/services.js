@@ -60,7 +60,7 @@ export function renderServices(services, note) {
         role="listitem"
         data-index="${i + 1}"
       >
-        ${isPrimary ? '<span class="service-badge">Most Popular</span>' : ''}
+        ${isPrimary ? '<span class="service-badge" data-i18n="services.mostPopular">Most Popular</span>' : ''}
         <div class="service-icon" aria-hidden="true">
           ${icon}
         </div>
@@ -68,8 +68,8 @@ export function renderServices(services, note) {
         <p class="service-desc">${escape(service.desc)}</p>
         <div class="service-footer">
           <span class="service-price">${escape(service.price)}</span>
-          <a href="#contact" class="service-link">
-            Book Now
+          <a href="#booking" class="service-link" data-service-title="${escape(service.title)}">
+            <span data-i18n="services.bookNow">Book Now</span>
             <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round">
               <line x1="5" y1="12" x2="19" y2="12"></line>
               <polyline points="12 5 19 12 12 19"></polyline>

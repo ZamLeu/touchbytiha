@@ -1,0 +1,1292 @@
+/**
+ * touchbytiha — Admin Bookings, Availability & Settings Module
+ * Manages `/bookings`, `/availability`, and `/bookingSettings` in Firebase RTDB.
+ *
+ * Security: All user-supplied text is rendered with textContent, never innerHTML.
+ */
+
+import {
+  ref,
+  get,
+  set,
+  update,
+  push
+} from 'https://www.gstatic.com/firebasejs/10.14.1/firebase-database.js';
+import { $, $$ } from '../utils/dom.js';
+import { getLang, t } from '../utils/i18n.js';
+import { getFirebase } from './firebase.js';
+import { storeErrorMessage } from './store.js';
+import { confirmAction, showToast, renderEmpty } from './ui.js';
+import {
+  DEFAULT_BOOKING_SETTINGS,
+  EVENT_TYPES,
+  SKIN_TYPES,
+  MANUAL_TRANSPORT_ID,
+  MANUAL_TRANSPORT_LABEL,
+  OPEN_MIN,
+  CLOSE_MIN,
+  normalizeBookingSettings,
+  parsePrice,
+  formatRM,
+  toDateISO,
+  parseDateISO,
+  isWeekendDate,
+  formatDateMY,
+  minutesToHHMM,
+  hhmmToMinutes,
+  formatTime12h,
+  computeBookingWindow,
+  rangesOverlap,
+  getDaySlots,
+  getReadyBySlotOptions,
+  hasBookingConflict,
+  generateBookingCode,
+  buildWhatsAppUrl,
+  buildQuotationWhatsAppMessage
+} from '../utils/booking-core.js';
+
+const STATUS_META = {
+  pending:   { label: 'Pending',   cls: 'badge-pending' },
+  confirmed: { label: 'Confirmed', cls: 'badge-confirmed' },
+  completed: { label: 'Completed', cls: 'badge-completed' },
+  cancelled: { label: 'Cancelled', cls: 'badge-cancelled' }
+};
+
+let bookings = [];
+let availability = {};
+let settings = normalizeBookingSettings(DEFAULT_BOOKING_SETTINGS);
+let activeFilter = 'all';
+let activeBookingId = null;
+let draftZones = [];
+
+let deps = {
+  getServices: () => [],
+  setStatus: () => {}
+};
+
+/* ------------------------------------------------------------------ */
+/* Public init & data loading                                          */
+/* ------------------------------------------------------------------ */
+
+export function initBookingsModule(options = {}) {
+  deps = { ...deps, ...options };
+  bindFilterPills();
+  bindDetailDialog();
+  bindManualDialog();
+  bindScheduleForm();
+  bindSettingsForm();
+}
+
+/**
+ * Load `/bookings`, `/availability`, and `/bookingSettings` in parallel.
+ */
+export async function loadBookingsData() {
+  const { db } = getFirebase();
+  const [bookingsSnap, availSnap, settingsSnap] = await Promise.all([
+    get(ref(db, 'bookings')),
+    get(ref(db, 'availability')),
+    get(ref(db, 'bookingSettings'))
+  ]);
+
+  const rawBookings = bookingsSnap.val() || {};
+  bookings = Object.entries(rawBookings)
+    .filter(([, val]) => val && typeof val === 'object')
+    .map(([id, val]) => ({ id, ...val }));
+
+  availability = availSnap.val() || {};
+  settings = normalizeBookingSettings(settingsSnap.val());
+  draftZones = settings.transportZones.map(z => ({ ...z }));
+
+  renderDashboard();
+  renderSchedulePanel();
+  renderSettingsPanel();
+}
+
+export function getBookingSettingsState() {
+  return settings;
+}
+
+export function refreshBookingsUI() {
+  renderDashboard();
+  renderSchedulePanel();
+  if (activeBookingId && $('#booking-detail-dialog')?.open) {
+    openBookingDetail(activeBookingId);
+  }
+}
+
+/* ------------------------------------------------------------------ */
+/* KPIs & Bookings List                                                */
+/* ------------------------------------------------------------------ */
+
+function sortBookingsByDate(list) {
+  return [...list].sort((a, b) => {
+    const dateCmp = String(a.eventDate || '9999-99-99').localeCompare(String(b.eventDate || '9999-99-99'));
+    if (dateCmp !== 0) return dateCmp;
+    return (Number(a.startMin) || 0) - (Number(b.startMin) || 0);
+  });
+}
+
+function renderDashboard() {
+  renderKPIs();
+  renderFilterCounts();
+  renderBookingList();
+}
+
+function renderKPIs() {
+  const now = new Date();
+  const todayISO = toDateISO(now);
+  const nextWeekDate = new Date(now.getFullYear(), now.getMonth(), now.getDate() + 7, 12, 0, 0, 0);
+  const nextWeekISO = toDateISO(nextWeekDate);
+  const currentMonthPrefix = todayISO.slice(0, 7); // YYYY-MM
+
+  let pendingCount = 0;
+  let weekJobsCount = 0;
+  let monthDepositSum = 0;
+  let monthRevenueSum = 0;
+
+  for (const b of bookings) {
+    if (b.status === 'pending') {
+      pendingCount += 1;
+    }
+
+    if (b.status === 'confirmed' && b.eventDate >= todayISO && b.eventDate <= nextWeekISO) {
+      weekJobsCount += 1;
+    }
+
+    const isConfirmedOrCompleted = b.status === 'confirmed' || b.status === 'completed';
+    if (isConfirmedOrCompleted && String(b.eventDate || '').startsWith(currentMonthPrefix)) {
+      monthDepositSum += Number(b.depositPaid) || 0;
+      monthRevenueSum += Number(b.estimatedTotal) || 0;
+    }
+  }
+
+  const kpiPending = $('#kpi-pending');
+  const kpiWeek = $('#kpi-week');
+  const kpiDeposit = $('#kpi-deposit');
+  const kpiRevenue = $('#kpi-revenue');
+
+  if (kpiPending) kpiPending.textContent = String(pendingCount);
+  if (kpiWeek) kpiWeek.textContent = String(weekJobsCount);
+  if (kpiDeposit) kpiDeposit.textContent = formatRM(monthDepositSum);
+  if (kpiRevenue) kpiRevenue.textContent = formatRM(monthRevenueSum);
+
+  // Subtle tab badge count for pending items
+  const pendingTabBadge = $('#tab-pending-count');
+  if (pendingTabBadge) {
+    pendingTabBadge.textContent = pendingCount ? String(pendingCount) : '';
+    pendingTabBadge.hidden = pendingCount === 0;
+  }
+}
+
+function renderFilterCounts() {
+  const counts = { all: bookings.length, pending: 0, confirmed: 0, completed: 0, cancelled: 0 };
+  for (const b of bookings) {
+    if (counts[b.status] !== undefined) counts[b.status] += 1;
+  }
+
+  $$('.filter-pill').forEach(btn => {
+    const key = btn.dataset.filter;
+    const countEl = $('.pill-count', btn);
+    if (countEl && counts[key] !== undefined) {
+      countEl.textContent = String(counts[key]);
+    }
+  });
+}
+
+function bindFilterPills() {
+  $$('.filter-pill').forEach(btn => {
+    btn.addEventListener('click', () => {
+      activeFilter = btn.dataset.filter || 'all';
+      $$('.filter-pill').forEach(pill => {
+        const active = pill.dataset.filter === activeFilter;
+        pill.classList.toggle('is-active', active);
+        pill.setAttribute('aria-pressed', String(active));
+      });
+      renderBookingList();
+    });
+  });
+
+  const addBtn = $('#add-manual-booking');
+  if (addBtn) {
+    addBtn.addEventListener('click', () => openManualBookingModal());
+  }
+
+  const refreshBtn = $('#refresh-bookings');
+  if (refreshBtn) {
+    refreshBtn.addEventListener('click', async () => {
+      refreshBtn.disabled = true;
+      deps.setStatus('Refreshing…');
+      try {
+        await loadBookingsData();
+        showToast(t('admin.bookings.refreshed'), { duration: 3000 });
+      } catch (error) {
+        console.error(error);
+        showToast(storeErrorMessage(error), { duration: 6000 });
+      } finally {
+        refreshBtn.disabled = false;
+        deps.setStatus('');
+      }
+    });
+  }
+}
+
+function renderBookingList() {
+  const list = $('#list-bookings');
+  if (!list) return;
+  list.textContent = '';
+
+  const filtered = sortBookingsByDate(
+    activeFilter === 'all'
+      ? bookings
+      : bookings.filter(b => b.status === activeFilter)
+  );
+
+  if (!filtered.length) {
+    const emptyText = activeFilter === 'all'
+      ? t('admin.bookings.emptyAll')
+      : t('admin.bookings.emptyFiltered', { status: t(`admin.filter.${activeFilter}`) });
+    renderEmpty(list, emptyText);
+    return;
+  }
+
+  filtered.forEach(booking => {
+    const conflict = hasBookingConflict(booking, bookings, availability);
+    list.appendChild(createBookingRow(booking, conflict));
+  });
+}
+
+function createBookingRow(booking, conflict) {
+  const statusKey = booking.status || 'pending';
+  const li = document.createElement('li');
+  li.className = `booking-card is-${statusKey}${conflict ? ' has-conflict' : ''}`;
+
+  const btn = document.createElement('button');
+  btn.type = 'button';
+  btn.className = 'booking-card-btn';
+  btn.addEventListener('click', () => openBookingDetail(booking.id));
+
+  // Top row: Name + Status Badges
+  const top = document.createElement('div');
+  top.className = 'booking-card-top';
+
+  const titleGroup = document.createElement('div');
+  titleGroup.className = 'booking-card-title-group';
+
+  const nameEl = document.createElement('span');
+  nameEl.className = 'booking-card-name';
+  nameEl.textContent = booking.clientName || 'Tanpa Nama';
+  titleGroup.appendChild(nameEl);
+
+  const codeEl = document.createElement('span');
+  codeEl.className = 'booking-card-code';
+  codeEl.textContent = booking.bookingCode || '';
+  titleGroup.appendChild(codeEl);
+
+  const badges = document.createElement('div');
+  badges.className = 'booking-card-badges';
+
+  if (conflict) {
+    const conflictBadge = document.createElement('span');
+    conflictBadge.className = 'badge badge-conflict';
+    conflictBadge.textContent = t('admin.bookings.conflictBadge');
+    badges.appendChild(conflictBadge);
+  }
+
+  const meta = STATUS_META[booking.status] || { label: booking.status || 'Pending', cls: 'badge-muted' };
+  const statusBadge = document.createElement('span');
+  statusBadge.className = `badge ${meta.cls}`;
+  statusBadge.textContent = t(`admin.filter.${booking.status}`) || meta.label;
+  badges.appendChild(statusBadge);
+
+  top.append(titleGroup, badges);
+
+  // Middle row: Date, readyBy, service, pax
+  const details = document.createElement('div');
+  details.className = 'booking-card-meta';
+
+  const lang = getLang();
+  const dateLine = document.createElement('span');
+  dateLine.className = 'booking-date-chip';
+  dateLine.textContent = `${formatDateMY(booking.eventDate, { lang })} · ${t('admin.bookings.readyBy')} ${formatTime12h(booking.readyByTime)}`;
+
+  const pkgLine = document.createElement('span');
+  const paxText = `${Number(booking.pax) || 1} pax`;
+  pkgLine.textContent = `${booking.serviceTitle || 'Package'} (${booking.eventType || 'Event'}) · ${paxText}`;
+
+  details.append(dateLine, pkgLine);
+
+  // Bottom row: Total, Deposit status, source
+  const bottom = document.createElement('div');
+  bottom.className = 'booking-card-foot';
+
+  const priceWrap = document.createElement('span');
+  priceWrap.className = 'booking-card-price';
+  priceWrap.textContent = formatRM(booking.estimatedTotal);
+
+  const payMeta = document.createElement('span');
+  payMeta.className = 'booking-card-pay';
+  if (booking.fullPaid) {
+    payMeta.textContent = t('admin.bookings.paidFull');
+  } else if (Number(booking.depositPaid) > 0) {
+    payMeta.textContent = t('admin.bookings.paidDeposit', { amount: formatRM(booking.depositPaid) });
+  } else {
+    payMeta.textContent = booking.source === 'manual' ? t('admin.bookings.unpaidManual') : t('admin.bookings.unpaidWeb');
+  }
+
+  bottom.append(priceWrap, payMeta);
+
+  btn.append(top, details, bottom);
+  li.appendChild(btn);
+  return li;
+}
+
+/* ------------------------------------------------------------------ */
+/* Booking Detail Modal                                                */
+/* ------------------------------------------------------------------ */
+
+function bindDetailDialog() {
+  const dialog = $('#booking-detail-dialog');
+  if (!dialog) return;
+
+  $('#booking-detail-close')?.addEventListener('click', () => dialog.close());
+  dialog.addEventListener('click', (event) => {
+    if (event.target === dialog) dialog.close();
+  });
+
+  $('#detail-save-price')?.addEventListener('click', handleSavePrice);
+  $('#detail-whatsapp-btn')?.addEventListener('click', handleSendQuotation);
+  $('#detail-confirm-btn')?.addEventListener('click', handleConfirmBooking);
+  $('#detail-complete-btn')?.addEventListener('click', handleCompleteBooking);
+  $('#detail-cancel-btn')?.addEventListener('click', handleCancelBooking);
+}
+
+function getActiveBooking() {
+  return bookings.find(b => b.id === activeBookingId) || null;
+}
+
+function openBookingDetail(bookingId) {
+  const booking = bookings.find(b => b.id === bookingId);
+  if (!booking) return;
+  activeBookingId = bookingId;
+
+  const dialog = $('#booking-detail-dialog');
+  const conflict = hasBookingConflict(booking, bookings, availability);
+  const statusInfo = STATUS_META[booking.status] || { label: booking.status, cls: 'badge-muted' };
+
+  $('#detail-title').textContent = booking.clientName || 'Maklumat Tempahan';
+  $('#detail-code').textContent = booking.bookingCode || booking.id;
+
+  const statusBadge = $('#detail-status-badge');
+  statusBadge.textContent = statusInfo.label;
+  statusBadge.className = `badge ${statusInfo.cls}`;
+
+  const conflictBanner = $('#detail-conflict-banner');
+  conflictBanner.hidden = !conflict;
+
+  // Populate structured detail grid safely with textContent
+  const grid = $('#detail-info-grid');
+  grid.textContent = '';
+
+  const lang = getLang();
+  const addonsList = Array.isArray(booking.addons) && booking.addons.length
+    ? booking.addons.map(a => `${a.title} (${a.price})`).join(', ')
+    : t('admin.detail.none');
+
+  const startStr = Number.isFinite(Number(booking.startMin)) ? formatTime12h(Number(booking.startMin)) : '—';
+  const endStr = Number.isFinite(Number(booking.endMin)) ? formatTime12h(Number(booking.endMin)) : '—';
+
+  const rows = [
+    [t('admin.detail.date'), formatDateMY(booking.eventDate, { fullMonth: true, lang })],
+    [t('admin.detail.event'), booking.eventType || '—'],
+    [t('admin.detail.phone'), booking.phone || '—'],
+    [t('admin.detail.address'), booking.fullAddress || '—'],
+    [t('admin.detail.eventTime'), booking.eventStartTime ? formatTime12h(booking.eventStartTime) : '—'],
+    [t('admin.detail.readyBy'), `${formatTime12h(booking.readyByTime)} (${t('admin.detail.startApprox', { time: startStr })})`],
+    [t('admin.detail.lockedWindow'), `${startStr} – ${endStr}`],
+    [t('admin.detail.paxSkin'), `${Number(booking.pax) || 1} pax · ${booking.skinType || '—'}`],
+    [t('admin.detail.package'), `${booking.serviceTitle || '—'} (${booking.servicePrice || '—'})`],
+    [t('admin.detail.addons'), addonsList],
+    [t('admin.detail.transportZone'), booking.transportZone || '—'],
+    [t('admin.detail.sourcePayment'), `${booking.source === 'manual' ? 'Manual' : 'Website'} · Deposit ${formatRM(booking.depositPaid || 0)} / ${formatRM(booking.depositAmount || settings.depositAmount)}${booking.fullPaid ? ` · ${t('admin.detail.paidInFullTag')}` : ''}`]
+  ];
+
+  rows.forEach(([label, value]) => {
+    const dt = document.createElement('dt');
+    dt.textContent = label;
+    const dd = document.createElement('dd');
+    dd.textContent = value;
+    grid.append(dt, dd);
+  });
+
+  // Editable transport fee & estimated total
+  const feeInput = $('#detail-transport-fee');
+  const totalInput = $('#detail-estimated-total');
+  feeInput.value = String(Number(booking.transportFee) || 0);
+  totalInput.value = String(Number(booking.estimatedTotal) || 0);
+
+  // Auto-adjust total when admin changes transport fee
+  feeInput.oninput = () => {
+    const oldFee = Number(booking.transportFee) || 0;
+    const newFee = Math.max(0, Number(feeInput.value) || 0);
+    const baseWithoutFee = Math.max(0, (Number(booking.estimatedTotal) || 0) - oldFee);
+    totalInput.value = String(baseWithoutFee + newFee);
+    syncBalancePreview();
+  };
+  totalInput.oninput = syncBalancePreview;
+  syncBalancePreview();
+
+  // Button visibility / states by current status
+  const confirmBtn = $('#detail-confirm-btn');
+  const completeBtn = $('#detail-complete-btn');
+  const cancelBtn = $('#detail-cancel-btn');
+
+  confirmBtn.hidden = booking.status === 'confirmed' || booking.status === 'completed';
+  completeBtn.hidden = booking.status !== 'confirmed';
+  cancelBtn.hidden = booking.status === 'cancelled';
+
+  if (!dialog.open) dialog.showModal();
+}
+
+function syncBalancePreview() {
+  const booking = getActiveBooking();
+  if (!booking) return;
+  const total = Math.max(0, Number($('#detail-estimated-total').value) || 0);
+  const deposit = Number(booking.depositAmount) || settings.depositAmount || 50;
+  const balance = Math.max(0, total - deposit);
+  $('#detail-balance-preview').textContent = t('admin.detail.balancePreview', {
+    deposit: formatRM(deposit),
+    balance: formatRM(balance)
+  });
+}
+
+async function handleSavePrice() {
+  const booking = getActiveBooking();
+  if (!booking) return;
+
+  const transportFee = Math.max(0, Number($('#detail-transport-fee').value) || 0);
+  const estimatedTotal = Math.max(0, Number($('#detail-estimated-total').value) || 0);
+
+  const btn = $('#detail-save-price');
+  btn.disabled = true;
+  deps.setStatus('Menyimpan harga…');
+
+  try {
+    const { db } = getFirebase();
+    await update(ref(db, `bookings/${booking.id}`), { transportFee, estimatedTotal });
+    booking.transportFee = transportFee;
+    booking.estimatedTotal = estimatedTotal;
+    renderDashboard();
+    openBookingDetail(booking.id);
+    showToast(t('admin.detail.priceSaved'), { duration: 4000 });
+  } catch (error) {
+    console.error(error);
+    showToast(storeErrorMessage(error), { duration: 8000 });
+  } finally {
+    btn.disabled = false;
+    deps.setStatus('');
+  }
+}
+
+function handleSendQuotation() {
+  const booking = getActiveBooking();
+  if (!booking) return;
+
+  // Use the latest values in the inputs in case Tiha adjusted price right before sending
+  const previewBooking = {
+    ...booking,
+    transportFee: Math.max(0, Number($('#detail-transport-fee').value) || 0),
+    estimatedTotal: Math.max(0, Number($('#detail-estimated-total').value) || 0)
+  };
+
+  const msg = buildQuotationWhatsAppMessage(previewBooking, settings);
+  const url = buildWhatsAppUrl(booking.phone || settings.whatsappNumber, msg);
+  window.open(url, '_blank', 'noopener,noreferrer');
+}
+
+async function handleConfirmBooking() {
+  const booking = getActiveBooking();
+  if (!booking) return;
+
+  const conflict = hasBookingConflict(booking, bookings, availability);
+  if (conflict) {
+    const proceed = await confirmAction({
+      title: t('admin.detail.conflictConfirmTitle'),
+      message: t('admin.detail.conflictConfirmMsg', {
+        date: formatDateMY(booking.eventDate, { lang: getLang() }),
+        start: formatTime12h(booking.startMin),
+        end: formatTime12h(booking.endMin)
+      }),
+      confirmLabel: t('admin.detail.conflictConfirmBtn'),
+      danger: true
+    });
+    if (!proceed) return;
+  }
+
+  const transportFee = Math.max(0, Number($('#detail-transport-fee').value) || 0);
+  const estimatedTotal = Math.max(0, Number($('#detail-estimated-total').value) || 0);
+  const depositAmount = Number(booking.depositAmount) || settings.depositAmount || 50;
+
+  const btn = $('#detail-confirm-btn');
+  btn.disabled = true;
+  deps.setStatus('Mengunci slot…');
+
+  try {
+    const { db } = getFirebase();
+    const slotRecord = {
+      startMin: Number(booking.startMin),
+      endMin: Number(booking.endMin),
+      type: 'booking',
+      label: booking.clientName || booking.bookingCode || 'Tempahan'
+    };
+
+    const updates = {
+      [`bookings/${booking.id}/status`]: 'confirmed',
+      [`bookings/${booking.id}/depositPaid`]: depositAmount,
+      [`bookings/${booking.id}/transportFee`]: transportFee,
+      [`bookings/${booking.id}/estimatedTotal`]: estimatedTotal,
+      [`availability/${booking.eventDate}/slots/${booking.id}`]: slotRecord
+    };
+
+    await update(ref(db), updates);
+
+    // Update local state
+    booking.status = 'confirmed';
+    booking.depositPaid = depositAmount;
+    booking.transportFee = transportFee;
+    booking.estimatedTotal = estimatedTotal;
+    if (!availability[booking.eventDate]) availability[booking.eventDate] = {};
+    if (!availability[booking.eventDate].slots) availability[booking.eventDate].slots = {};
+    availability[booking.eventDate].slots[booking.id] = slotRecord;
+
+    renderDashboard();
+    renderSchedulePanel();
+    $('#booking-detail-dialog').close();
+    showToast(t('admin.detail.slotConfirmed', { name: booking.clientName }), { duration: 5000 });
+  } catch (error) {
+    console.error(error);
+    showToast(storeErrorMessage(error), { duration: 8000 });
+  } finally {
+    btn.disabled = false;
+    deps.setStatus('');
+  }
+}
+
+async function handleCompleteBooking() {
+  const booking = getActiveBooking();
+  if (!booking) return;
+
+  const btn = $('#detail-complete-btn');
+  btn.disabled = true;
+  deps.setStatus('Mengemaskini…');
+
+  try {
+    const { db } = getFirebase();
+    const depositAmount = Number(booking.depositAmount) || settings.depositAmount || 50;
+    const depositPaid = Math.max(Number(booking.depositPaid) || 0, depositAmount);
+
+    await update(ref(db, `bookings/${booking.id}`), {
+      status: 'completed',
+      fullPaid: true,
+      depositPaid
+    });
+
+    booking.status = 'completed';
+    booking.fullPaid = true;
+    booking.depositPaid = depositPaid;
+
+    renderDashboard();
+    $('#booking-detail-dialog').close();
+    showToast(t('admin.detail.markedCompleted', { name: booking.clientName }), { duration: 4000 });
+  } catch (error) {
+    console.error(error);
+    showToast(storeErrorMessage(error), { duration: 8000 });
+  } finally {
+    btn.disabled = false;
+    deps.setStatus('');
+  }
+}
+
+async function handleCancelBooking() {
+  const booking = getActiveBooking();
+  if (!booking) return;
+
+  const okay = await confirmAction({
+    title: t('admin.detail.cancelConfirmTitle'),
+    message: booking.status === 'confirmed'
+      ? t('admin.detail.cancelConfirmLocked', { name: booking.clientName, date: formatDateMY(booking.eventDate, { lang: getLang() }) })
+      : t('admin.detail.cancelConfirmPending', { name: booking.clientName }),
+    confirmLabel: t('admin.detail.cancelConfirmBtn'),
+    danger: true
+  });
+  if (!okay) return;
+
+  const btn = $('#detail-cancel-btn');
+  btn.disabled = true;
+  deps.setStatus('Membatalkan…');
+
+  try {
+    const { db } = getFirebase();
+    const updates = {
+      [`bookings/${booking.id}/status`]: 'cancelled',
+      [`availability/${booking.eventDate}/slots/${booking.id}`]: null
+    };
+    await update(ref(db), updates);
+
+    booking.status = 'cancelled';
+    if (availability[booking.eventDate]?.slots) {
+      delete availability[booking.eventDate].slots[booking.id];
+    }
+
+    renderDashboard();
+    renderSchedulePanel();
+    $('#booking-detail-dialog').close();
+    showToast(t('admin.detail.cancelled'), { duration: 4000 });
+  } catch (error) {
+    console.error(error);
+    showToast(storeErrorMessage(error), { duration: 8000 });
+  } finally {
+    btn.disabled = false;
+    deps.setStatus('');
+  }
+}
+
+/* ------------------------------------------------------------------ */
+/* Manual Booking Modal ("+ Tambah Manual")                            */
+/* ------------------------------------------------------------------ */
+
+function bindManualDialog() {
+  const dialog = $('#manual-booking-dialog');
+  const form = $('#manual-booking-form');
+  if (!dialog || !form) return;
+
+  $('#manual-booking-close')?.addEventListener('click', () => dialog.close());
+  $('#manual-booking-cancel')?.addEventListener('click', () => dialog.close());
+
+  const dateInput = $('#manual-date');
+  const paxInput = $('#manual-pax');
+  const serviceSelect = $('#manual-service');
+  const zoneSelect = $('#manual-transport-zone');
+  const feeInput = $('#manual-transport-fee');
+
+  const syncSlotsAndTotal = () => {
+    populateManualReadyBySelect();
+    recalcManualTotal();
+  };
+
+  dateInput?.addEventListener('change', () => {
+    const val = dateInput.value;
+    const hint = $('#manual-date-hint');
+    if (val && !isWeekendDate(val)) {
+      hint.textContent = t('admin.manual.weekdayHint');
+    } else {
+      hint.textContent = '';
+    }
+    populateManualReadyBySelect();
+  });
+
+  paxInput?.addEventListener('input', syncSlotsAndTotal);
+  serviceSelect?.addEventListener('change', recalcManualTotal);
+  zoneSelect?.addEventListener('change', () => {
+    const selectedZone = settings.transportZones.find(z => z.id === zoneSelect.value);
+    if (selectedZone) {
+      feeInput.value = String(selectedZone.fee);
+    } else {
+      feeInput.value = '0';
+    }
+    recalcManualTotal();
+  });
+  feeInput?.addEventListener('input', recalcManualTotal);
+  $('#manual-addons-wrap')?.addEventListener('change', recalcManualTotal);
+
+  form.addEventListener('submit', handleManualSubmit);
+}
+
+function openManualBookingModal() {
+  const dialog = $('#manual-booking-dialog');
+  const form = $('#manual-booking-form');
+  if (!dialog || !form) return;
+
+  form.reset();
+  $('#manual-error').hidden = true;
+  $('#manual-date-hint').textContent = '';
+
+  // Populate event types
+  const eventSelect = $('#manual-event-type');
+  eventSelect.textContent = '';
+  EVENT_TYPES.forEach(type => {
+    const opt = document.createElement('option');
+    opt.value = type;
+    opt.textContent = type;
+    eventSelect.appendChild(opt);
+  });
+
+  // Populate skin type suggestions (supports free text for multi-pax, e.g. "2 Berminyak, 1 Sensitif")
+  const skinInput = $('#manual-skin-type');
+  const skinList = $('#manual-skin-list');
+  if (skinList) {
+    skinList.textContent = '';
+    SKIN_TYPES.forEach(skin => {
+      const opt = document.createElement('option');
+      opt.value = skin;
+      skinList.appendChild(opt);
+    });
+  }
+  if (skinInput) skinInput.value = SKIN_TYPES[0];
+
+  // Populate services & add-ons from /content/services
+  const allServices = deps.getServices() || [];
+  const mainServices = allServices.filter(s => s.type !== 'addon');
+  const addonServices = allServices.filter(s => s.type === 'addon');
+
+  const serviceSelect = $('#manual-service');
+  serviceSelect.textContent = '';
+  mainServices.forEach((s, i) => {
+    const opt = document.createElement('option');
+    opt.value = String(i);
+    opt.dataset.title = s.title;
+    opt.dataset.price = s.price;
+    opt.textContent = `${s.title} (${s.price})`;
+    serviceSelect.appendChild(opt);
+  });
+
+  const addonsWrap = $('#manual-addons-wrap');
+  addonsWrap.textContent = '';
+  addonServices.forEach(addon => {
+    const label = document.createElement('label');
+    label.className = 'addon-check';
+    const cb = document.createElement('input');
+    cb.type = 'checkbox';
+    cb.dataset.title = addon.title;
+    cb.dataset.price = addon.price;
+    const span = document.createElement('span');
+    span.textContent = `${addon.title} (${addon.price})`;
+    label.append(cb, span);
+    addonsWrap.appendChild(label);
+  });
+
+  // Populate transport zones
+  const zoneSelect = $('#manual-transport-zone');
+  zoneSelect.textContent = '';
+  settings.transportZones.forEach(z => {
+    const opt = document.createElement('option');
+    opt.value = z.id;
+    opt.textContent = `${z.name} (${formatRM(z.fee)})`;
+    zoneSelect.appendChild(opt);
+  });
+  const manualOpt = document.createElement('option');
+  manualOpt.value = MANUAL_TRANSPORT_ID;
+  manualOpt.textContent = MANUAL_TRANSPORT_LABEL;
+  zoneSelect.appendChild(manualOpt);
+
+  // Default date to next Saturday
+  const defaultSat = getNextWeekendISO();
+  $('#manual-date').value = defaultSat;
+  $('#manual-pax').value = '1';
+  $('#manual-transport-fee').value = String(settings.transportZones[0]?.fee ?? 0);
+
+  populateManualReadyBySelect();
+  recalcManualTotal();
+
+  dialog.showModal();
+}
+
+function getNextWeekendISO() {
+  const d = new Date();
+  d.setHours(12, 0, 0, 0);
+  for (let i = 0; i < 14; i++) {
+    const candidate = new Date(d.getFullYear(), d.getMonth(), d.getDate() + i, 12, 0, 0, 0);
+    if (candidate.getDay() === 6 || candidate.getDay() === 0) return toDateISO(candidate);
+  }
+  return toDateISO(d);
+}
+
+function populateManualReadyBySelect() {
+  const select = $('#manual-ready-by');
+  if (!select) return;
+  const prev = select.value;
+  const dateISO = $('#manual-date').value;
+  const pax = Math.max(1, Number($('#manual-pax').value) || 1);
+  const dayAvail = dateISO ? availability[dateISO] : null;
+  const options = getReadyBySlotOptions(dayAvail, pax, settings);
+
+  select.textContent = '';
+  options.forEach(opt => {
+    const el = document.createElement('option');
+    el.value = opt.readyByHHMM;
+    el.textContent = opt.available
+      ? `${opt.label} (${t('admin.detail.startApprox', { time: opt.makeupStartLabel })})`
+      : `${opt.label} — ${t('admin.manual.overlapTag')}`;
+    select.appendChild(el);
+  });
+
+  if (prev && options.some(o => o.readyByHHMM === prev)) {
+    select.value = prev;
+  } else {
+    const firstAvail = options.find(o => o.available) || options[0];
+    if (firstAvail) select.value = firstAvail.readyByHHMM;
+  }
+}
+
+function recalcManualTotal() {
+  const serviceSelect = $('#manual-service');
+  const selectedOpt = serviceSelect?.selectedOptions?.[0];
+  const serviceUnit = parsePrice(selectedOpt?.dataset?.price);
+  const pax = Math.max(1, Number($('#manual-pax').value) || 1);
+
+  let addonsTotal = 0;
+  $$('#manual-addons-wrap input:checked').forEach(cb => {
+    addonsTotal += parsePrice(cb.dataset.price);
+  });
+
+  const fee = Math.max(0, Number($('#manual-transport-fee').value) || 0);
+  const total = serviceUnit * pax + addonsTotal + fee;
+  $('#manual-total-preview').textContent = formatRM(total);
+  return total;
+}
+
+async function handleManualSubmit(event) {
+  event.preventDefault();
+  const errorEl = $('#manual-error');
+  errorEl.hidden = true;
+
+  const clientName = $('#manual-name').value.trim();
+  const eventDate = $('#manual-date').value;
+  const eventType = $('#manual-event-type').value;
+  const phone = $('#manual-phone').value.trim();
+  const fullAddress = $('#manual-address').value.trim();
+  const eventStartTime = $('#manual-event-time').value || '';
+  const readyByTime = $('#manual-ready-by').value;
+  const pax = Math.max(1, Math.min(20, Number($('#manual-pax').value) || 1));
+  const skinType = $('#manual-skin-type').value;
+  const statusChoice = $('#manual-status').value === 'confirmed' ? 'confirmed' : 'pending';
+
+  if (!clientName || !eventDate || !phone || !fullAddress || !readyByTime) {
+    errorEl.textContent = t('admin.manual.errRequired');
+    errorEl.hidden = false;
+    return;
+  }
+
+  const serviceOpt = $('#manual-service').selectedOptions?.[0];
+  const serviceTitle = serviceOpt?.dataset?.title || 'Makeup';
+  const servicePrice = serviceOpt?.dataset?.price || 'RM0';
+
+  const addons = Array.from($$('#manual-addons-wrap input:checked')).map(cb => ({
+    title: cb.dataset.title,
+    price: cb.dataset.price
+  }));
+
+  const zoneId = $('#manual-transport-zone').value;
+  const zoneObj = settings.transportZones.find(z => z.id === zoneId);
+  const transportZone = zoneObj ? zoneObj.name : MANUAL_TRANSPORT_LABEL;
+  const transportFee = Math.max(0, Number($('#manual-transport-fee').value) || 0);
+  const estimatedTotal = recalcManualTotal();
+  const depositAmount = settings.depositAmount || 50;
+
+  const readyByMin = hhmmToMinutes(readyByTime);
+  const win = computeBookingWindow(readyByMin, pax, settings);
+
+  const submitBtn = $('#manual-booking-submit');
+  submitBtn.disabled = true;
+  deps.setStatus('Menyimpan tempahan…');
+
+  try {
+    const { db } = getFirebase();
+    const newId = push(ref(db, 'bookings')).key;
+
+    const record = {
+      bookingCode: generateBookingCode(eventDate),
+      clientName,
+      eventDate,
+      eventType,
+      phone,
+      fullAddress,
+      eventStartTime,
+      readyByTime,
+      startMin: win.blockStartMin,
+      endMin: win.blockEndMin,
+      pax,
+      skinType,
+      serviceTitle,
+      servicePrice,
+      addons,
+      transportZone,
+      transportFee,
+      estimatedTotal,
+      depositAmount,
+      depositPaid: statusChoice === 'confirmed' ? depositAmount : 0,
+      fullPaid: false,
+      status: statusChoice,
+      source: 'manual',
+      createdAt: Date.now()
+    };
+
+    const updates = {
+      [`bookings/${newId}`]: record
+    };
+
+    if (statusChoice === 'confirmed') {
+      const slotRecord = {
+        startMin: record.startMin,
+        endMin: record.endMin,
+        type: 'booking',
+        label: clientName
+      };
+      updates[`availability/${eventDate}/slots/${newId}`] = slotRecord;
+    }
+
+    await update(ref(db), updates);
+
+    bookings.push({ id: newId, ...record });
+    if (statusChoice === 'confirmed') {
+      if (!availability[eventDate]) availability[eventDate] = {};
+      if (!availability[eventDate].slots) availability[eventDate].slots = {};
+      availability[eventDate].slots[newId] = {
+        startMin: record.startMin,
+        endMin: record.endMin,
+        type: 'booking',
+        label: clientName
+      };
+    }
+
+    renderDashboard();
+    renderSchedulePanel();
+    $('#manual-booking-dialog').close();
+    showToast(
+      statusChoice === 'confirmed'
+        ? t('admin.manual.savedConfirmed', { code: record.bookingCode })
+        : t('admin.manual.savedPending', { code: record.bookingCode }),
+      { duration: 5000 }
+    );
+  } catch (error) {
+    console.error(error);
+    errorEl.textContent = storeErrorMessage(error);
+    errorEl.hidden = false;
+  } finally {
+    submitBtn.disabled = false;
+    deps.setStatus('');
+  }
+}
+
+/* ------------------------------------------------------------------ */
+/* Schedule / Availability Blocking Tab                                */
+/* ------------------------------------------------------------------ */
+
+function bindScheduleForm() {
+  const form = $('#block-schedule-form');
+  if (!form) return;
+
+  const modeInputs = $$('input[name="blockMode"]', form);
+  const rangeFields = $('#block-range-fields');
+
+  const syncMode = () => {
+    const mode = $('input[name="blockMode"]:checked', form)?.value || 'full';
+    rangeFields.hidden = mode === 'full';
+  };
+  modeInputs.forEach(input => input.addEventListener('change', syncMode));
+  syncMode();
+
+  // Populate 30-min time options for custom block range (05:00 – 20:00)
+  const startSel = $('#block-start-time');
+  const endSel = $('#block-end-time');
+  for (let m = OPEN_MIN; m <= CLOSE_MIN; m += 30) {
+    const hhmm = minutesToHHMM(m);
+    const label = formatTime12h(m);
+    const o1 = document.createElement('option');
+    o1.value = hhmm;
+    o1.textContent = label;
+    startSel.appendChild(o1);
+
+    const o2 = document.createElement('option');
+    o2.value = hhmm;
+    o2.textContent = label;
+    endSel.appendChild(o2);
+  }
+  startSel.value = '08:00';
+  endSel.value = '13:00';
+
+  $('#block-date').value = getNextWeekendISO();
+
+  form.addEventListener('submit', async (event) => {
+    event.preventDefault();
+    const dateISO = $('#block-date').value;
+    const mode = $('input[name="blockMode"]:checked', form)?.value || 'full';
+    const label = $('#block-label').value.trim() || 'Cuti / Sekatan Admin';
+
+    if (!dateISO) {
+      showToast('Sila pilih tarikh untuk disekat.', { duration: 4000 });
+      return;
+    }
+
+    const submitBtn = $('#block-submit-btn');
+    submitBtn.disabled = true;
+    deps.setStatus('Menyekat jadual…');
+
+    try {
+      const { db } = getFirebase();
+
+      if (mode === 'full') {
+        await update(ref(db, `availability/${dateISO}`), { blockedFullDay: true });
+        if (!availability[dateISO]) availability[dateISO] = {};
+        availability[dateISO].blockedFullDay = true;
+      } else {
+        const startMin = hhmmToMinutes(startSel.value);
+        const endMin = hhmmToMinutes(endSel.value);
+        if (!Number.isFinite(startMin) || !Number.isFinite(endMin) || endMin <= startMin) {
+          showToast(t('admin.schedule.errRange'), { duration: 4000 });
+          return;
+        }
+        const blockId = `block-${Date.now()}`;
+        const slotRecord = { startMin, endMin, type: 'blocked', label };
+        await set(ref(db, `availability/${dateISO}/slots/${blockId}`), slotRecord);
+        if (!availability[dateISO]) availability[dateISO] = {};
+        if (!availability[dateISO].slots) availability[dateISO].slots = {};
+        availability[dateISO].slots[blockId] = slotRecord;
+      }
+
+      $('#block-label').value = '';
+      renderSchedulePanel();
+      renderDashboard();
+      showToast(t('admin.schedule.blockedToast', { date: formatDateMY(dateISO, { lang: getLang() }) }), { duration: 4000 });
+    } catch (error) {
+      console.error(error);
+      showToast(storeErrorMessage(error), { duration: 8000 });
+    } finally {
+      submitBtn.disabled = false;
+      deps.setStatus('');
+    }
+  });
+}
+
+function renderSchedulePanel() {
+  const list = $('#list-availability-blocks');
+  if (!list) return;
+  list.textContent = '';
+
+  const todayISO = toDateISO(new Date());
+  const entries = [];
+
+  const lang = getLang();
+  for (const [dateISO, dayData] of Object.entries(availability || {})) {
+    if (!dayData || dateISO < todayISO) continue;
+
+    if (dayData.blockedFullDay) {
+      entries.push({
+        dateISO,
+        kind: 'full',
+        title: `${formatDateMY(dateISO, { lang })}`,
+        subtitle: t('admin.schedule.fullDaySub'),
+        canRemove: true
+      });
+    }
+
+    const slots = getDaySlots(dayData);
+    slots.forEach(slot => {
+      entries.push({
+        dateISO,
+        slotId: slot.id,
+        kind: slot.type === 'blocked' ? 'blocked-slot' : 'booking-slot',
+        title: `${formatDateMY(dateISO, { lang })} · ${formatTime12h(slot.startMin)} – ${formatTime12h(slot.endMin)}`,
+        subtitle: slot.type === 'blocked'
+          ? t('admin.schedule.manualSub', { label: slot.label || 'Unavailable' })
+          : t('admin.schedule.bookingSub', { label: slot.label || 'Client' }),
+        canRemove: slot.type === 'blocked'
+      });
+    });
+  }
+
+  entries.sort((a, b) => a.dateISO.localeCompare(b.dateISO));
+
+  if (!entries.length) {
+    renderEmpty(list, t('admin.schedule.empty'));
+    return;
+  }
+
+  entries.forEach(entry => {
+    const li = document.createElement('li');
+    li.className = 'admin-row no-thumb schedule-row';
+
+    const text = document.createElement('div');
+    text.className = 'admin-row-text';
+
+    const title = document.createElement('div');
+    title.className = 'admin-row-title';
+    const titleSpan = document.createElement('span');
+    titleSpan.textContent = entry.title;
+    title.appendChild(titleSpan);
+
+    const badge = document.createElement('span');
+    badge.className = entry.kind === 'booking-slot' ? 'badge badge-confirmed' : 'badge badge-cancelled';
+    badge.textContent = entry.kind === 'booking-slot' ? t('admin.schedule.badgeBooking') : t('admin.schedule.badgeBlocked');
+    title.appendChild(badge);
+
+    const sub = document.createElement('div');
+    sub.className = 'admin-row-sub';
+    sub.textContent = entry.subtitle;
+
+    text.append(title, sub);
+    li.appendChild(text);
+
+    if (entry.canRemove) {
+      const removeBtn = document.createElement('button');
+      removeBtn.type = 'button';
+      removeBtn.className = 'btn btn-secondary btn-sm';
+      removeBtn.textContent = t('admin.schedule.unblock');
+      removeBtn.addEventListener('click', () => removeAvailabilityBlock(entry));
+      li.appendChild(removeBtn);
+    } else {
+      const viewBtn = document.createElement('button');
+      viewBtn.type = 'button';
+      viewBtn.className = 'btn btn-ghost btn-sm';
+      viewBtn.textContent = t('admin.schedule.view');
+      viewBtn.addEventListener('click', () => openBookingDetail(entry.slotId));
+      li.appendChild(viewBtn);
+    }
+
+    list.appendChild(li);
+  });
+}
+
+async function removeAvailabilityBlock(entry) {
+  deps.setStatus('Membuka slot…');
+  try {
+    const { db } = getFirebase();
+    if (entry.kind === 'full') {
+      await update(ref(db, `availability/${entry.dateISO}`), { blockedFullDay: null });
+      if (availability[entry.dateISO]) delete availability[entry.dateISO].blockedFullDay;
+    } else {
+      await set(ref(db, `availability/${entry.dateISO}/slots/${entry.slotId}`), null);
+      if (availability[entry.dateISO]?.slots) delete availability[entry.dateISO].slots[entry.slotId];
+    }
+    renderSchedulePanel();
+    renderDashboard();
+    showToast(t('admin.schedule.unblockedToast'), { duration: 4000 });
+  } catch (error) {
+    console.error(error);
+    showToast(storeErrorMessage(error), { duration: 8000 });
+  } finally {
+    deps.setStatus('');
+  }
+}
+
+/* ------------------------------------------------------------------ */
+/* Booking Settings & Transport Zones CRUD                             */
+/* ------------------------------------------------------------------ */
+
+function bindSettingsForm() {
+  const form = $('#booking-settings-form');
+  if (!form) return;
+
+  $('#add-zone-btn')?.addEventListener('click', () => {
+    const nameInput = $('#new-zone-name');
+    const feeInput = $('#new-zone-fee');
+    const name = nameInput.value.trim();
+    const fee = Math.max(0, Number(feeInput.value) || 0);
+
+    if (!name) {
+      nameInput.focus();
+      return;
+    }
+
+    const id = name.toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/^-|-$/g, '') || `zone-${Date.now()}`;
+    const uniqueId = draftZones.some(z => z.id === id) ? `${id}-${Date.now().toString().slice(-3)}` : id;
+    draftZones.push({ id: uniqueId, name, fee });
+    nameInput.value = '';
+    feeInput.value = '';
+    renderZonesList();
+  });
+
+  form.addEventListener('submit', async (event) => {
+    event.preventDefault();
+    const btn = $('#save-settings-btn');
+    btn.disabled = true;
+    deps.setStatus('Menyimpan tetapan…');
+
+    try {
+      const next = normalizeBookingSettings({
+        whatsappNumber: $('#setting-whatsapp').value.trim(),
+        depositAmount: Number($('#setting-deposit').value),
+        baseDurationHours: Number($('#setting-base-hours').value),
+        extraPaxHours: Number($('#setting-extra-hours').value),
+        travelBufferHours: Number($('#setting-buffer-hours').value),
+        leadTimeDays: Number($('#setting-lead-days').value),
+        transportZones: draftZones
+      });
+
+      const { db } = getFirebase();
+      await set(ref(db, 'bookingSettings'), next);
+      settings = next;
+      draftZones = settings.transportZones.map(z => ({ ...z }));
+      renderSettingsPanel();
+      showToast(t('admin.settings.savedToast'), { duration: 4000 });
+    } catch (error) {
+      console.error(error);
+      showToast(storeErrorMessage(error), { duration: 8000 });
+    } finally {
+      btn.disabled = false;
+      deps.setStatus('');
+    }
+  });
+}
+
+function renderSettingsPanel() {
+  const form = $('#booking-settings-form');
+  if (!form) return;
+
+  $('#setting-whatsapp').value = settings.whatsappNumber;
+  $('#setting-deposit').value = String(settings.depositAmount);
+  $('#setting-base-hours').value = String(settings.baseDurationHours);
+  $('#setting-extra-hours').value = String(settings.extraPaxHours);
+  $('#setting-buffer-hours').value = String(settings.travelBufferHours);
+  $('#setting-lead-days').value = String(settings.leadTimeDays);
+  renderZonesList();
+}
+
+function renderZonesList() {
+  const list = $('#transport-zones-list');
+  if (!list) return;
+  list.textContent = '';
+
+  if (!draftZones.length) {
+    renderEmpty(list, 'Tiada kawasan transport ditetapkan.');
+    return;
+  }
+
+  draftZones.forEach((zone, index) => {
+    const li = document.createElement('li');
+    li.className = 'zone-row';
+
+    const nameInput = document.createElement('input');
+    nameInput.type = 'text';
+    nameInput.className = 'input zone-name-input';
+    nameInput.value = zone.name;
+    nameInput.setAttribute('aria-label', 'Nama kawasan');
+    nameInput.addEventListener('input', () => {
+      draftZones[index].name = nameInput.value.trim();
+    });
+
+    const feeInput = document.createElement('input');
+    feeInput.type = 'number';
+    feeInput.min = '0';
+    feeInput.step = '1';
+    feeInput.className = 'input zone-fee-input';
+    feeInput.value = String(zone.fee);
+    feeInput.setAttribute('aria-label', 'Caj transport RM');
+    feeInput.addEventListener('input', () => {
+      draftZones[index].fee = Math.max(0, Number(feeInput.value) || 0);
+    });
+
+    const delBtn = document.createElement('button');
+    delBtn.type = 'button';
+    delBtn.className = 'icon-btn zone-del-btn';
+    delBtn.setAttribute('aria-label', `Buang ${zone.name}`);
+    delBtn.textContent = '×';
+    delBtn.disabled = draftZones.length <= 1;
+    delBtn.addEventListener('click', () => {
+      draftZones.splice(index, 1);
+      renderZonesList();
+    });
+
+    li.append(nameInput, feeInput, delBtn);
+    list.appendChild(li);
+  });
+}

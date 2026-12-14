@@ -3,6 +3,22 @@
     "content": {
       ".read": true,
       ".write": "auth != null && auth.uid === 'nv2FE24hS2bkplZjAWgbKwsW0K93'"
+    },
+    "bookingSettings": {
+      ".read": true,
+      ".write": "auth != null && auth.uid === 'nv2FE24hS2bkplZjAWgbKwsW0K93'"
+    },
+    "availability": {
+      ".read": true,
+      ".write": "auth != null && auth.uid === 'nv2FE24hS2bkplZjAWgbKwsW0K93'"
+    },
+    "bookings": {
+      ".read": "auth != null && auth.uid === 'nv2FE24hS2bkplZjAWgbKwsW0K93'",
+      ".write": "auth != null && auth.uid === 'nv2FE24hS2bkplZjAWgbKwsW0K93'",
+      "$bookingId": {
+        ".write": "(auth != null && auth.uid === 'nv2FE24hS2bkplZjAWgbKwsW0K93') || (!data.exists() && newData.exists() && newData.child('status').val() === 'pending' && newData.child('depositPaid').val() === 0 && newData.child('fullPaid').val() === false && newData.child('source').val() === 'website')",
+        ".validate": "newData.hasChildren(['bookingCode', 'clientName', 'eventDate', 'eventType', 'phone', 'fullAddress', 'readyByTime', 'startMin', 'endMin', 'pax', 'serviceTitle', 'estimatedTotal', 'depositAmount', 'depositPaid', 'fullPaid', 'status', 'source', 'createdAt']) && newData.child('bookingCode').isString() && newData.child('clientName').isString() && newData.child('clientName').val().length >= 1 && newData.child('clientName').val().length <= 120 && newData.child('eventDate').isString() && newData.child('eventDate').val().matches(/^\\d{4}-\\d{2}-\\d{2}$/) && newData.child('phone').isString() && newData.child('phone').val().length >= 6 && newData.child('phone').val().length <= 30 && newData.child('pax').isNumber() && newData.child('pax').val() >= 1 && newData.child('pax').val() <= 20 && newData.child('startMin').isNumber() && newData.child('startMin').val() >= 0 && newData.child('startMin').val() <= 1440 && newData.child('endMin').isNumber() && newData.child('endMin').val() > newData.child('startMin').val() && newData.child('endMin').val() <= 1560 && newData.child('estimatedTotal').isNumber() && newData.child('estimatedTotal').val() >= 0 && newData.child('depositAmount').isNumber() && newData.child('depositAmount').val() >= 0 && newData.child('depositPaid').isNumber() && newData.child('depositPaid').val() >= 0 && newData.child('fullPaid').isBoolean() && (newData.child('status').val() === 'pending' || newData.child('status').val() === 'confirmed' || newData.child('status').val() === 'completed' || newData.child('status').val() === 'cancelled') && (newData.child('source').val() === 'website' || newData.child('source').val() === 'manual') && newData.child('createdAt').isNumber()"
+      }
     }
   }
 }

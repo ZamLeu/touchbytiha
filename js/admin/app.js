@@ -3,6 +3,8 @@
  */
 
 import { $, $$ } from '../utils/dom.js';
+import { initTheme } from '../modules/theme.js';
+import { initI18n, t } from '../utils/i18n.js';
 import { watchAuth, signIn, signOutAdmin, authErrorMessage } from './auth.js';
 import { configured } from './firebase.js';
 import { ADMIN_UID } from '../firebase-config.js';
@@ -22,6 +24,7 @@ import {
 } from './store.js';
 import { compressImage, formatBytes } from './upload.js';
 import { openEditor, confirmAction, showToast, hideToast, createRow, renderEmpty } from './ui.js';
+import { initBookingsModule, loadBookingsData, refreshBookingsUI } from './bookings.js';
 
 const loginScreen = $('#login-screen');
 const adminShell = $('#admin-shell');
@@ -48,6 +51,27 @@ const SERVICE_ICON_OPTIONS = [
 ];
 
 let ready = false;
+const reorderMode = {
+  portfolio: false,
+  testimonials: false,
+  services: false
+};
+
+initTheme();
+initI18n();
+
+window.addEventListener('touchbytiha:langchange', () => {
+  syncReorderButtons();
+  if (ready) {
+    renderAll();
+    refreshBookingsUI();
+  }
+});
+
+initBookingsModule({
+  getServices: () => getState()?.services || [],
+  setStatus
+});
 
 /* ------------------------------------------------------------------ */
 /* Deferred storage deletion                                           */
@@ -145,7 +169,7 @@ watchAuth(async (user) => {
 
   try {
     setStatus('Loading…');
-    await loadAdminContent();
+    await Promise.all([loadAdminContent(), loadBookingsData()]);
     renderAll();
     ready = true;
     setStatus('');
@@ -182,6 +206,11 @@ tabs.forEach(tab => {
 });
 
 function selectTab(name) {
+  // Exit any open reorder mode when switching sections
+  Object.keys(reorderMode).forEach(key => { reorderMode[key] = false; });
+  syncReorderButtons();
+  if (ready) renderAll();
+
   tabs.forEach(tab => {
     const active = tab.dataset.tab === name;
     tab.classList.toggle('is-active', active);
@@ -190,6 +219,26 @@ function selectTab(name) {
     if (panel) panel.hidden = !active;
   });
 }
+
+function syncReorderButtons() {
+  $$('[data-reorder]').forEach(btn => {
+    const section = btn.dataset.reorder;
+    const active = Boolean(reorderMode[section]);
+    btn.textContent = active ? t('admin.cms.done') : t('admin.cms.reorder');
+    btn.setAttribute('aria-pressed', String(active));
+    btn.className = active ? 'btn btn-primary btn-sm' : 'btn btn-secondary btn-sm';
+  });
+}
+
+$$('[data-reorder]').forEach(btn => {
+  btn.addEventListener('click', () => {
+    const section = btn.dataset.reorder;
+    if (!(section in reorderMode)) return;
+    reorderMode[section] = !reorderMode[section];
+    syncReorderButtons();
+    renderAll();
+  });
+});
 
 /* ------------------------------------------------------------------ */
 /* Rendering                                                           */
@@ -220,6 +269,7 @@ function renderPortfolio() {
       badge: item.featured ? 'Featured' : '',
       index,
       total: state.portfolio.length,
+      reordering: reorderMode.portfolio,
       onEdit: () => editPortfolio(item),
       onDelete: () => deleteItem('portfolio', item),
       onMove: (direction) => moveItem('portfolio', index, direction)
@@ -244,6 +294,7 @@ function renderTestimonials() {
       subtitle: item.event,
       index,
       total: state.testimonials.length,
+      reordering: reorderMode.testimonials,
       onEdit: () => editTestimonial(item),
       onDelete: () => deleteItem('testimonials', item),
       onMove: (direction) => moveItem('testimonials', index, direction)
@@ -274,6 +325,7 @@ function renderServiceList(list, items, emptyMessage) {
       subtitle: service.price,
       index,
       total: items.length,
+      reordering: reorderMode.services,
       onEdit: () => editService(service),
       onDelete: () => deleteItem('services', service),
       onMove: (direction) => moveServiceInGroup(service, direction)

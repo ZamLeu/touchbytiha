@@ -4,11 +4,13 @@
  */
 
 import { initTheme } from './modules/theme.js';
+import { initI18n } from './utils/i18n.js';
 import { initMobileMenu, initHeaderScroll, initActiveLink } from './modules/navigation.js';
 import { renderPortfolio, initLightbox } from './modules/gallery.js';
 import { renderServices } from './modules/services.js';
 import { initHeroAnimation, initRevealObserver } from './modules/animations.js';
 import { initTestimonials } from './modules/testimonials.js';
+import { initBooking } from './modules/booking.js';
 import { loadContent } from './utils/content.js';
 
 /**
@@ -49,9 +51,11 @@ async function bootstrap() {
 
   // Render first — reveal observers must see the injected DOM
   render(content);
+  initBooking(content.services).catch(error => console.error('Booking init failed:', error));
 
   // Initialize UI modules (order matters)
   initTheme();
+  initI18n();
   initHeaderScroll();
   initMobileMenu();
   initActiveLink();

@@ -7,6 +7,9 @@
   <title>Admin — touchbytiha</title>
   <meta name="theme-color" content="#fdf8f5">
   <link rel="icon" type="image/png" href="../images/thumbs/icon.png">
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link href="https://fonts.googleapis.com/css2?family=DM+Sans:opsz,wght@9..40,400;9..40,500;9..40,600;9..40,700&display=swap" rel="stylesheet">
 
   <script>
     (function () {
@@ -29,25 +32,25 @@
     <div class="login-card">
       <img class="login-logo" src="../images/thumbs/icon.png" alt="" width="48" height="48">
       <h1 class="login-title">touchbytiha<span>.</span> admin</h1>
-      <p class="login-sub">Sign in to manage the site.</p>
+      <p class="login-sub" data-i18n="admin.loginSub">Sign in to manage the site.</p>
 
       <form id="login-form" class="login-form" novalidate>
         <label class="field">
-          <span class="field-label">Email</span>
+          <span class="field-label" data-i18n="admin.email">Email</span>
           <input class="input" type="email" name="email" autocomplete="username" inputmode="email" required>
         </label>
 
         <label class="field">
-          <span class="field-label">Password</span>
+          <span class="field-label" data-i18n="admin.password">Password</span>
           <div class="password-wrap">
             <input class="input" type="password" name="password" autocomplete="current-password" required>
-            <button class="password-toggle" type="button" aria-label="Show password" aria-pressed="false">Show</button>
+            <button class="password-toggle" type="button" aria-label="Show password" aria-pressed="false" data-i18n="admin.show">Show</button>
           </div>
         </label>
 
         <p class="form-error" id="login-error" role="alert" hidden></p>
 
-        <button class="btn btn-primary btn-block" type="submit" id="login-submit">Sign in</button>
+        <button class="btn btn-primary btn-block" type="submit" id="login-submit" data-i18n="admin.signIn">Sign in</button>
       </form>
     </div>
   </section>
@@ -61,72 +64,267 @@
       </div>
       <div class="admin-header-actions">
         <span class="status-dot" id="save-status" aria-live="polite"></span>
-        <button class="btn btn-ghost btn-sm" type="button" id="logout-btn">Log out</button>
+        <button class="lang-toggle" type="button" aria-label="Tukar bahasa ke Bahasa Melayu" aria-pressed="false">
+          <span data-lang-opt="en" class="is-active">EN</span>
+          <span data-lang-opt="bm">BM</span>
+        </button>
+        <button class="theme-toggle" type="button" aria-label="Switch to dark mode" aria-pressed="false">
+          <svg class="icon-sun" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+            <circle cx="12" cy="12" r="5"></circle>
+            <line x1="12" y1="1" x2="12" y2="3"></line>
+            <line x1="12" y1="21" x2="12" y2="23"></line>
+            <line x1="4.22" y1="4.22" x2="5.64" y2="5.64"></line>
+            <line x1="18.36" y1="18.36" x2="19.78" y2="19.78"></line>
+            <line x1="1" y1="12" x2="3" y2="12"></line>
+            <line x1="21" y1="12" x2="23" y2="12"></line>
+            <line x1="4.22" y1="19.78" x2="5.64" y2="18.36"></line>
+            <line x1="18.36" y1="5.64" x2="19.78" y2="4.22"></line>
+          </svg>
+        </button>
+        <button class="btn btn-ghost btn-sm" type="button" id="logout-btn" data-i18n="admin.logout">Log out</button>
       </div>
     </header>
 
     <nav class="tabs" role="tablist" aria-label="Admin sections">
-      <button class="tab is-active" role="tab" id="tab-btn-portfolio" aria-controls="panel-portfolio" aria-selected="true" data-tab="portfolio">Portfolio</button>
-      <button class="tab" role="tab" id="tab-btn-testimonials" aria-controls="panel-testimonials" aria-selected="false" data-tab="testimonials">Testimonials</button>
-      <button class="tab" role="tab" id="tab-btn-services" aria-controls="panel-services" aria-selected="false" data-tab="services">Services</button>
-      <button class="tab" role="tab" id="tab-btn-note" aria-controls="panel-note" aria-selected="false" data-tab="note">Note</button>
-      <button class="tab" role="tab" id="tab-btn-tools" aria-controls="panel-tools" aria-selected="false" data-tab="tools">Tools</button>
+      <button class="tab is-active" role="tab" id="tab-btn-bookings" aria-controls="panel-bookings" aria-selected="true" data-tab="bookings">
+        <span data-i18n="admin.tab.bookings">Bookings</span> <span class="tab-badge" id="tab-pending-count" hidden></span>
+      </button>
+      <button class="tab" role="tab" id="tab-btn-schedule" aria-controls="panel-schedule" aria-selected="false" data-tab="schedule" data-i18n="admin.tab.schedule">Schedule &amp; Settings</button>
+      <button class="tab" role="tab" id="tab-btn-portfolio" aria-controls="panel-portfolio" aria-selected="false" data-tab="portfolio" data-i18n="admin.tab.portfolio">Portfolio</button>
+      <button class="tab" role="tab" id="tab-btn-testimonials" aria-controls="panel-testimonials" aria-selected="false" data-tab="testimonials" data-i18n="admin.tab.testimonials">Testimonials</button>
+      <button class="tab" role="tab" id="tab-btn-services" aria-controls="panel-services" aria-selected="false" data-tab="services" data-i18n="admin.tab.services">Services</button>
+      <button class="tab" role="tab" id="tab-btn-note" aria-controls="panel-note" aria-selected="false" data-tab="note" data-i18n="admin.tab.note">Note</button>
+      <button class="tab" role="tab" id="tab-btn-tools" aria-controls="panel-tools" aria-selected="false" data-tab="tools" data-i18n="admin.tab.tools">Tools</button>
     </nav>
 
     <main class="admin-main">
-      <section class="panel" id="panel-portfolio" role="tabpanel" aria-labelledby="tab-btn-portfolio">
+      <!-- Bookings Dashboard -->
+      <section class="panel" id="panel-bookings" role="tabpanel" aria-labelledby="tab-btn-bookings">
         <div class="panel-head">
-          <h2>Portfolio</h2>
-          <button class="btn btn-primary btn-sm" type="button" data-add="portfolio">+ Add image</button>
+          <h2 data-i18n="admin.bookings.title">Bookings</h2>
+          <div class="panel-head-actions">
+            <button class="icon-btn refresh-btn" type="button" id="refresh-bookings" data-i18n-aria="admin.bookings.refresh" aria-label="Refresh bookings" title="Refresh">
+              <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                <polyline points="23 4 23 10 17 10"></polyline>
+                <path d="M20.49 15a9 9 0 1 1-2.12-9.36L23 10"></path>
+              </svg>
+            </button>
+            <button class="btn btn-primary btn-sm" type="button" id="add-manual-booking" data-i18n="admin.bookings.addManual">+ Add Manual</button>
+          </div>
         </div>
-        <p class="panel-hint">The first item marked <strong>Featured</strong> gets the large tile. Only one item can be featured.</p>
+
+        <div class="kpi-grid" aria-label="Current month overview">
+          <div class="kpi-card kpi-pending">
+            <div class="kpi-top">
+              <span class="kpi-label" data-i18n="admin.kpi.pending">Pending Review</span>
+              <span class="kpi-icon" aria-hidden="true">
+                <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="10"></circle><polyline points="12 6 12 12 16 14"></polyline></svg>
+              </span>
+            </div>
+            <strong class="kpi-value" id="kpi-pending">0</strong>
+          </div>
+          <div class="kpi-card kpi-week">
+            <div class="kpi-top">
+              <span class="kpi-label" data-i18n="admin.kpi.week">Jobs This Week</span>
+              <span class="kpi-icon" aria-hidden="true">
+                <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="4" width="18" height="18" rx="2" ry="2"></rect><line x1="16" y1="2" x2="16" y2="6"></line><line x1="8" y1="2" x2="8" y2="6"></line><line x1="3" y1="10" x2="21" y2="10"></line></svg>
+              </span>
+            </div>
+            <strong class="kpi-value" id="kpi-week">0</strong>
+          </div>
+          <div class="kpi-card kpi-deposit">
+            <div class="kpi-top">
+              <span class="kpi-label" data-i18n="admin.kpi.deposit">Deposits Collected</span>
+              <span class="kpi-icon" aria-hidden="true">
+                <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M22 11.08V12a10 10 0 1 1-5.93-9.14"></path><polyline points="22 4 12 14.01 9 11.01"></polyline></svg>
+              </span>
+            </div>
+            <strong class="kpi-value" id="kpi-deposit">RM0</strong>
+          </div>
+          <div class="kpi-card kpi-revenue">
+            <div class="kpi-top">
+              <span class="kpi-label" data-i18n="admin.kpi.revenue">Monthly Sales</span>
+              <span class="kpi-icon" aria-hidden="true">
+                <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><line x1="12" y1="1" x2="12" y2="23"></line><path d="M17 5H9.5a3.5 3.5 0 0 0 0 7h5a3.5 3.5 0 0 1 0 7H6"></path></svg>
+              </span>
+            </div>
+            <strong class="kpi-value" id="kpi-revenue">RM0</strong>
+          </div>
+        </div>
+
+        <div class="filter-pills" role="group" aria-label="Filter booking status">
+          <button class="filter-pill is-active" type="button" data-filter="all" aria-pressed="true"><span data-i18n="admin.filter.all">All</span> <span class="pill-count">0</span></button>
+          <button class="filter-pill" type="button" data-filter="pending" aria-pressed="false"><span data-i18n="admin.filter.pending">Pending</span> <span class="pill-count">0</span></button>
+          <button class="filter-pill" type="button" data-filter="confirmed" aria-pressed="false"><span data-i18n="admin.filter.confirmed">Confirmed</span> <span class="pill-count">0</span></button>
+          <button class="filter-pill" type="button" data-filter="completed" aria-pressed="false"><span data-i18n="admin.filter.completed">Completed</span> <span class="pill-count">0</span></button>
+          <button class="filter-pill" type="button" data-filter="cancelled" aria-pressed="false"><span data-i18n="admin.filter.cancelled">Cancelled</span> <span class="pill-count">0</span></button>
+        </div>
+
+        <ul class="booking-list" id="list-bookings"></ul>
+      </section>
+
+      <!-- Schedule & Settings -->
+      <section class="panel" id="panel-schedule" role="tabpanel" aria-labelledby="tab-btn-schedule" hidden>
+        <div class="panel-head">
+          <h2 data-i18n="admin.schedule.title">Schedule &amp; Settings</h2>
+        </div>
+
+        <div class="tool-card">
+          <h3 data-i18n="admin.schedule.blockTitle">Block Date / Time</h3>
+          <p class="panel-hint" data-i18n="admin.schedule.blockHint">Block a full weekend day or specific time window (e.g. personal leave) so clients cannot book those slots.</p>
+          <form id="block-schedule-form" class="settings-form">
+            <label class="field">
+              <span class="field-label" data-i18n="admin.schedule.date">Date</span>
+              <input class="input" type="date" id="block-date" required>
+            </label>
+
+            <div class="radio-group" role="radiogroup" aria-label="Block mode">
+              <label class="radio-pill">
+                <input type="radio" name="blockMode" value="full" checked>
+                <span data-i18n="admin.schedule.fullDay">Block full day</span>
+              </label>
+              <label class="radio-pill">
+                <input type="radio" name="blockMode" value="range">
+                <span data-i18n="admin.schedule.timeRange">Specific time range</span>
+              </label>
+            </div>
+
+            <div class="field-row" id="block-range-fields" hidden>
+              <label class="field">
+                <span class="field-label" data-i18n="admin.schedule.from">From</span>
+                <select class="input" id="block-start-time"></select>
+              </label>
+              <label class="field">
+                <span class="field-label" data-i18n="admin.schedule.to">To</span>
+                <select class="input" id="block-end-time"></select>
+              </label>
+            </div>
+
+            <label class="field">
+              <span class="field-label" data-i18n="admin.schedule.label">Label (optional)</span>
+              <input class="input" type="text" id="block-label" data-i18n-placeholder="admin.schedule.labelPh" placeholder="e.g. Personal leave / Private event">
+            </label>
+
+            <button class="btn btn-primary" type="submit" id="block-submit-btn" data-i18n="admin.schedule.blockBtn">Block Slot</button>
+          </form>
+
+          <h4 class="list-title" data-i18n="admin.schedule.activeTitle">Locked Slots &amp; Active Blocks</h4>
+          <ul class="admin-list" id="list-availability-blocks"></ul>
+        </div>
+
+        <div class="tool-card">
+          <h3 data-i18n="admin.settings.title">Booking Settings</h3>
+          <p class="panel-hint" data-i18n="admin.settings.hint">Configure your WhatsApp number, deposit amount, makeup durations, lead time, and transport zones.</p>
+          <form id="booking-settings-form" class="settings-form">
+            <label class="field">
+              <span class="field-label" data-i18n="admin.settings.whatsapp">WhatsApp Number (without +)</span>
+              <input class="input" type="tel" id="setting-whatsapp" placeholder="601137708023" required>
+            </label>
+
+            <div class="field-row">
+              <label class="field">
+                <span class="field-label" data-i18n="admin.settings.deposit">Deposit (RM)</span>
+                <input class="input" type="number" id="setting-deposit" min="0" step="1" required>
+              </label>
+              <label class="field">
+                <span class="field-label" data-i18n="admin.settings.leadDays">Min. Lead Time (Days)</span>
+                <input class="input" type="number" id="setting-lead-days" min="0" step="1" required>
+              </label>
+            </div>
+
+            <div class="field-row field-row-3">
+              <label class="field">
+                <span class="field-label" data-i18n="admin.settings.baseHrs">Base 1 Pax (Hrs)</span>
+                <input class="input" type="number" id="setting-base-hours" min="0.5" step="0.5" required>
+              </label>
+              <label class="field">
+                <span class="field-label" data-i18n="admin.settings.extraHrs">Extra Pax (Hrs)</span>
+                <input class="input" type="number" id="setting-extra-hours" min="0" step="0.5" required>
+              </label>
+              <label class="field">
+                <span class="field-label" data-i18n="admin.settings.bufferHrs">Travel Buffer (Hrs)</span>
+                <input class="input" type="number" id="setting-buffer-hours" min="0" step="0.5" required>
+              </label>
+            </div>
+
+            <div class="zones-section">
+              <span class="field-label" data-i18n="admin.settings.zones">Transport Zones</span>
+              <ul class="zone-list" id="transport-zones-list"></ul>
+              <div class="zone-add-row">
+                <input class="input" type="text" id="new-zone-name" data-i18n-placeholder="admin.settings.zonePh" placeholder="Zone name (e.g. Taiping)">
+                <input class="input zone-fee-input" type="number" id="new-zone-fee" min="0" step="1" placeholder="RM">
+                <button class="btn btn-secondary btn-sm" type="button" id="add-zone-btn" data-i18n="admin.settings.addZone">+ Add</button>
+              </div>
+            </div>
+
+            <button class="btn btn-primary" type="submit" id="save-settings-btn" data-i18n="admin.settings.save">Save Settings</button>
+          </form>
+        </div>
+      </section>
+
+      <section class="panel" id="panel-portfolio" role="tabpanel" aria-labelledby="tab-btn-portfolio" hidden>
+        <div class="panel-head">
+          <h2 data-i18n="admin.tab.portfolio">Portfolio</h2>
+          <div class="panel-head-actions">
+            <button class="btn btn-secondary btn-sm" type="button" data-reorder="portfolio" aria-pressed="false" data-i18n="admin.cms.reorder">Reorder</button>
+            <button class="btn btn-primary btn-sm" type="button" data-add="portfolio" data-i18n="admin.cms.addImage">+ Add image</button>
+          </div>
+        </div>
+        <p class="panel-hint" data-i18n="admin.cms.portfolioHint">Tap Edit to update details or set Featured (large tile). Tap Reorder to change display order.</p>
         <ul class="admin-list" id="list-portfolio"></ul>
       </section>
 
       <section class="panel" id="panel-testimonials" role="tabpanel" aria-labelledby="tab-btn-testimonials" hidden>
         <div class="panel-head">
-          <h2>Testimonials</h2>
-          <button class="btn btn-primary btn-sm" type="button" data-add="testimonials">+ Add screenshot</button>
+          <h2 data-i18n="admin.tab.testimonials">Testimonials</h2>
+          <div class="panel-head-actions">
+            <button class="btn btn-secondary btn-sm" type="button" data-reorder="testimonials" aria-pressed="false" data-i18n="admin.cms.reorder">Reorder</button>
+            <button class="btn btn-primary btn-sm" type="button" data-add="testimonials" data-i18n="admin.cms.addScreenshot">+ Add screenshot</button>
+          </div>
         </div>
+        <p class="panel-hint" data-i18n="admin.cms.testimonialsHint">Upload client review screenshots. Tap Edit to update details, or Reorder to choose which appears first.</p>
         <ul class="admin-list" id="list-testimonials"></ul>
       </section>
 
       <section class="panel" id="panel-services" role="tabpanel" aria-labelledby="tab-btn-services" hidden>
         <div class="panel-head">
-          <h2>Services</h2>
-          <button class="btn btn-primary btn-sm" type="button" data-add="services">+ Add service</button>
+          <h2 data-i18n="admin.tab.services">Services</h2>
+          <div class="panel-head-actions">
+            <button class="btn btn-secondary btn-sm" type="button" data-reorder="services" aria-pressed="false" data-i18n="admin.cms.reorder">Reorder</button>
+            <button class="btn btn-primary btn-sm" type="button" data-add="services" data-i18n="admin.cms.addService">+ Add service</button>
+          </div>
         </div>
-        <p class="panel-hint">The first 3 main services render as full cards; the rest go into the accordion. Add-ons render below.</p>
-        <h3 class="list-title">Main services</h3>
+        <p class="panel-hint" data-i18n="admin.cms.servicesHint">Items #1–#3 appear as full cards; #4 onwards go into the expandable list. Tap Reorder to move items up or down.</p>
+        <h3 class="list-title" data-i18n="admin.cms.mainServices">Main services</h3>
         <ul class="admin-list" id="list-services-main"></ul>
-        <h3 class="list-title">Add-ons</h3>
+        <h3 class="list-title" data-i18n="admin.cms.addons">Add-ons</h3>
         <ul class="admin-list" id="list-services-addon"></ul>
       </section>
 
       <section class="panel" id="panel-note" role="tabpanel" aria-labelledby="tab-btn-note" hidden>
         <div class="panel-head">
-          <h2>Services note</h2>
+          <h2 data-i18n="admin.cms.noteTitle">Services note</h2>
         </div>
-        <p class="panel-hint">Shown under the Services section description.</p>
+        <p class="panel-hint" data-i18n="admin.cms.noteHint">Shown under the Services section description.</p>
         <form id="note-form" class="note-form">
           <label class="field">
-            <span class="field-label">Note</span>
+            <span class="field-label" data-i18n="admin.cms.noteLabel">Note</span>
             <textarea class="input" name="note" rows="4" placeholder="Prices do not include transportation fee…"></textarea>
           </label>
-          <button class="btn btn-primary" type="submit">Save note</button>
+          <button class="btn btn-primary" type="submit" data-i18n="admin.cms.saveNote">Save note</button>
         </form>
       </section>
 
       <section class="panel" id="panel-tools" role="tabpanel" aria-labelledby="tab-btn-tools" hidden>
         <div class="panel-head">
-          <h2>Tools</h2>
+          <h2 data-i18n="admin.cms.toolsTitle">Tools</h2>
         </div>
         <div class="tool-card">
-          <h3>Storage orphans</h3>
-          <p class="panel-hint">Uploaded files that no longer belong to any item. Deleting them frees space and cannot be undone.</p>
-          <button class="btn btn-secondary btn-sm" type="button" id="scan-orphans">Scan for orphans</button>
+          <h3 data-i18n="admin.cms.orphansTitle">Storage orphans</h3>
+          <p class="panel-hint" data-i18n="admin.cms.orphansHint">Uploaded files that no longer belong to any item. Deleting them frees space and cannot be undone.</p>
+          <button class="btn btn-secondary btn-sm" type="button" id="scan-orphans" data-i18n="admin.cms.scanOrphans">Scan for orphans</button>
           <ul class="orphan-list" id="orphan-list"></ul>
-          <button class="btn btn-danger btn-sm" type="button" id="delete-orphans" hidden>Delete all orphans</button>
+          <button class="btn btn-danger btn-sm" type="button" id="delete-orphans" data-i18n="admin.cms.deleteOrphans" hidden>Delete all orphans</button>
         </div>
       </section>
     </main>
@@ -172,6 +370,150 @@
       <div class="modal-actions">
         <button class="btn btn-secondary" value="cancel" type="submit">Cancel</button>
         <button class="btn btn-danger" value="ok" type="submit" id="confirm-ok">Confirm</button>
+      </div>
+    </form>
+  </dialog>
+
+  <dialog class="modal" id="booking-detail-dialog">
+    <div class="modal-form">
+      <div class="modal-head">
+        <div>
+          <h2 id="detail-title">Booking Details</h2>
+          <p class="modal-subtitle"><span id="detail-code"></span> <span class="badge" id="detail-status-badge"></span></p>
+        </div>
+        <button class="icon-btn" type="button" id="booking-detail-close" aria-label="Close">×</button>
+      </div>
+      <div class="modal-body">
+        <div class="conflict-alert" id="detail-conflict-banner" role="alert" data-i18n="admin.detail.conflictAlert" hidden>
+          Slot Conflict: This booking overlaps an already confirmed slot or blocked schedule on the same date.
+        </div>
+
+        <dl class="detail-grid" id="detail-info-grid"></dl>
+
+        <div class="price-adjust-box">
+          <div class="field-row">
+            <label class="field">
+              <span class="field-label" data-i18n="admin.detail.transportFee">Transport Fee (RM)</span>
+              <input class="input" type="number" id="detail-transport-fee" min="0" step="1">
+            </label>
+            <label class="field">
+              <span class="field-label" data-i18n="admin.detail.finalTotal">Final Total (RM)</span>
+              <input class="input" type="number" id="detail-estimated-total" min="0" step="1">
+            </label>
+          </div>
+          <div class="price-adjust-foot">
+            <span class="hint-inline" id="detail-balance-preview"></span>
+            <button class="btn btn-secondary btn-sm" type="button" id="detail-save-price" data-i18n="admin.detail.savePrice">Save Price</button>
+          </div>
+        </div>
+
+        <div class="detail-actions">
+          <button class="btn btn-whatsapp btn-block" type="button" id="detail-whatsapp-btn" data-i18n="admin.detail.sendQuotation">Send Quotation (WhatsApp)</button>
+          <button class="btn btn-primary btn-block" type="button" id="detail-confirm-btn" data-i18n="admin.detail.confirmLock">Confirm &amp; Lock Slot</button>
+          <button class="btn btn-success btn-block" type="button" id="detail-complete-btn" data-i18n="admin.detail.markCompleted" hidden>Mark Completed</button>
+          <button class="btn btn-danger btn-block" type="button" id="detail-cancel-btn" data-i18n="admin.detail.cancelReject">Cancel / Reject</button>
+        </div>
+      </div>
+    </div>
+  </dialog>
+
+  <dialog class="modal" id="manual-booking-dialog">
+    <form class="modal-form" id="manual-booking-form" novalidate>
+      <div class="modal-head">
+        <h2 data-i18n="admin.manual.title">Add Manual Booking</h2>
+        <button class="icon-btn" type="button" id="manual-booking-close" aria-label="Close">×</button>
+      </div>
+      <div class="modal-body">
+        <label class="field">
+          <span class="field-label" data-i18n="admin.manual.name">Client Name</span>
+          <input class="input" type="text" id="manual-name" required data-i18n-placeholder="admin.manual.namePh" placeholder="Full name">
+        </label>
+
+        <div class="field-row">
+          <label class="field">
+            <span class="field-label" data-i18n="admin.manual.date">Event Date</span>
+            <input class="input" type="date" id="manual-date" required>
+            <span class="hint-inline" id="manual-date-hint"></span>
+          </label>
+          <label class="field">
+            <span class="field-label" data-i18n="admin.manual.eventType">Event Type</span>
+            <select class="input" id="manual-event-type"></select>
+          </label>
+        </div>
+
+        <div class="field-row">
+          <label class="field">
+            <span class="field-label" data-i18n="admin.manual.phone">Phone No.</span>
+            <input class="input" type="tel" id="manual-phone" required placeholder="01X-XXXXXXX">
+          </label>
+          <label class="field">
+            <span class="field-label" data-i18n="admin.manual.pax">Number of Pax</span>
+            <input class="input" type="number" id="manual-pax" min="1" max="20" value="1" required>
+          </label>
+        </div>
+
+        <label class="field">
+          <span class="field-label" data-i18n="admin.manual.address">Full Address</span>
+          <textarea class="input" id="manual-address" rows="2" required data-i18n-placeholder="admin.manual.addressPh" placeholder="Makeup location address"></textarea>
+        </label>
+
+        <div class="field-row">
+          <label class="field">
+            <span class="field-label" data-i18n="admin.manual.eventTime">Event Start Time</span>
+            <input class="input" type="time" id="manual-event-time" value="10:00">
+          </label>
+          <label class="field">
+            <span class="field-label" data-i18n="admin.manual.readyBy">Ready By</span>
+            <select class="input" id="manual-ready-by" required></select>
+          </label>
+        </div>
+
+        <div class="field-row">
+          <label class="field">
+            <span class="field-label" data-i18n="admin.manual.skinType">Skin Type</span>
+            <input class="input" type="text" id="manual-skin-type" list="manual-skin-list" data-i18n-placeholder="admin.manual.skinPh" placeholder="e.g. Normal / 2 Oily, 1 Sensitive">
+            <datalist id="manual-skin-list"></datalist>
+          </label>
+          <label class="field">
+            <span class="field-label" data-i18n="admin.manual.package">Main Package</span>
+            <select class="input" id="manual-service"></select>
+          </label>
+        </div>
+
+        <div class="field">
+          <span class="field-label" data-i18n="admin.manual.addons">Add-ons (optional)</span>
+          <div class="addon-checks" id="manual-addons-wrap"></div>
+        </div>
+
+        <div class="field-row">
+          <label class="field">
+            <span class="field-label" data-i18n="admin.manual.transportZone">Transport Zone</span>
+            <select class="input" id="manual-transport-zone"></select>
+          </label>
+          <label class="field">
+            <span class="field-label" data-i18n="admin.manual.transportFee">Transport Fee (RM)</span>
+            <input class="input" type="number" id="manual-transport-fee" min="0" step="1" value="30">
+          </label>
+        </div>
+
+        <label class="field">
+          <span class="field-label" data-i18n="admin.manual.initialStatus">Initial Status</span>
+          <select class="input" id="manual-status">
+            <option value="confirmed" data-i18n="admin.manual.statusConfirmed">Confirmed (Deposit received &amp; lock slot)</option>
+            <option value="pending" data-i18n="admin.manual.statusPending">Pending (Awaiting deposit)</option>
+          </select>
+        </label>
+
+        <div class="manual-total-bar">
+          <span data-i18n="admin.manual.estTotal">Estimated Total</span>
+          <strong id="manual-total-preview">RM0</strong>
+        </div>
+
+        <p class="form-error" id="manual-error" role="alert" hidden></p>
+      </div>
+      <div class="modal-actions">
+        <button class="btn btn-secondary" type="button" id="manual-booking-cancel" data-i18n="admin.manual.cancel">Cancel</button>
+        <button class="btn btn-primary" type="submit" id="manual-booking-submit" data-i18n="admin.manual.save">Save Booking</button>
       </div>
     </form>
   </dialog>

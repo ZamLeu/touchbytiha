@@ -6,6 +6,7 @@
  */
 
 import { $ } from '../utils/dom.js';
+import { t } from '../utils/i18n.js';
 
 const editorDialog = $('#editor-dialog');
 const editorForm = $('#editor-form');
@@ -509,10 +510,13 @@ function buildField(field, value, media) {
  * @returns {HTMLLIElement}
  */
 export function createRow({
-  thumb, title, subtitle, badge, index, total, onEdit, onDelete, onMove
+  thumb, title, subtitle, badge, index, total, reordering = false, onEdit, onDelete, onMove
 }) {
   const li = document.createElement('li');
-  li.className = 'admin-row' + (thumb ? '' : ' no-thumb');
+  li.className = `admin-row${thumb ? '' : ' no-thumb'}${reordering ? ' is-reordering' : ''}`;
+
+  const main = document.createElement('div');
+  main.className = 'admin-row-main';
 
   if (thumb) {
     const img = document.createElement('img');
@@ -520,7 +524,7 @@ export function createRow({
     img.src = thumb;
     img.alt = '';
     img.loading = 'lazy';
-    li.appendChild(img);
+    main.appendChild(img);
   }
 
   const text = document.createElement('div');
@@ -528,6 +532,11 @@ export function createRow({
 
   const titleRow = document.createElement('div');
   titleRow.className = 'admin-row-title';
+
+  const posEl = document.createElement('span');
+  posEl.className = 'order-num';
+  posEl.textContent = `#${index + 1}`;
+  titleRow.appendChild(posEl);
 
   const titleEl = document.createElement('span');
   titleEl.textContent = title;
@@ -549,32 +558,34 @@ export function createRow({
     text.appendChild(sub);
   }
 
-  li.appendChild(text);
+  main.appendChild(text);
+  li.appendChild(main);
 
   const actions = document.createElement('div');
   actions.className = 'admin-row-actions';
 
-  const upBtn = iconButton('Move up', '↑', () => onMove(-1));
-  const downBtn = iconButton('Move down', '↓', () => onMove(1));
-  const editBtn = iconButton('Edit', '✎', onEdit, 'action-edit');
-  const deleteBtn = iconButton('Delete', '🗑', onDelete);
+  if (reordering) {
+    const upBtn = labeledButton(t('admin.cms.moveUp'), () => onMove(-1), 'btn btn-secondary btn-sm');
+    const downBtn = labeledButton(t('admin.cms.moveDown'), () => onMove(1), 'btn btn-secondary btn-sm');
+    upBtn.disabled = index === 0;
+    downBtn.disabled = index === total - 1;
+    actions.append(upBtn, downBtn);
+  } else {
+    const editBtn = labeledButton(t('admin.cms.edit'), onEdit, 'btn btn-secondary btn-sm');
+    const deleteBtn = labeledButton(t('admin.cms.delete'), onDelete, 'btn btn-ghost-danger btn-sm');
+    actions.append(editBtn, deleteBtn);
+  }
 
-  upBtn.disabled = index === 0;
-  downBtn.disabled = index === total - 1;
-
-  actions.append(upBtn, downBtn, editBtn, deleteBtn);
   li.appendChild(actions);
 
   return li;
 }
 
-function iconButton(label, glyph, handler, extraClass = '') {
+function labeledButton(text, handler, className) {
   const button = document.createElement('button');
   button.type = 'button';
-  button.className = `icon-btn ${extraClass}`.trim();
-  button.setAttribute('aria-label', label);
-  button.title = label;
-  button.textContent = glyph;
+  button.className = className;
+  button.textContent = text;
   button.addEventListener('click', handler);
   return button;
 }
