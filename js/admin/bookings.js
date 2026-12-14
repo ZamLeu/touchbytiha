@@ -535,8 +535,7 @@ async function handleConfirmBooking() {
     const slotRecord = {
       startMin: Number(booking.startMin),
       endMin: Number(booking.endMin),
-      type: 'booking',
-      label: booking.clientName || booking.bookingCode || 'Tempahan'
+      type: 'booking'
     };
 
     const updates = {
@@ -928,8 +927,7 @@ async function handleManualSubmit(event) {
       const slotRecord = {
         startMin: record.startMin,
         endMin: record.endMin,
-        type: 'booking',
-        label: clientName
+        type: 'booking'
       };
       updates[`availability/${eventDate}/slots/${newId}`] = slotRecord;
     }
@@ -943,8 +941,7 @@ async function handleManualSubmit(event) {
       availability[eventDate].slots[newId] = {
         startMin: record.startMin,
         endMin: record.endMin,
-        type: 'booking',
-        label: clientName
+        type: 'booking'
       };
     }
 
@@ -1081,6 +1078,9 @@ function renderSchedulePanel() {
 
     const slots = getDaySlots(dayData);
     slots.forEach(slot => {
+      const matchedBooking = slot.type !== 'blocked'
+        ? bookings.find(b => b.id === slot.id)
+        : null;
       entries.push({
         dateISO,
         slotId: slot.id,
@@ -1088,7 +1088,7 @@ function renderSchedulePanel() {
         title: `${formatDateMY(dateISO, { lang })} · ${formatTime12h(slot.startMin)} – ${formatTime12h(slot.endMin)}`,
         subtitle: slot.type === 'blocked'
           ? t('admin.schedule.manualSub', { label: slot.label || 'Unavailable' })
-          : t('admin.schedule.bookingSub', { label: slot.label || 'Client' }),
+          : t('admin.schedule.bookingSub', { label: matchedBooking?.clientName || slot.label || 'Client' }),
         canRemove: slot.type === 'blocked'
       });
     });
