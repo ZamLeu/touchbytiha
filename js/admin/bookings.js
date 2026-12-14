@@ -358,6 +358,8 @@ function bindDetailDialog() {
   $('#detail-confirm-btn')?.addEventListener('click', handleConfirmBooking);
   $('#detail-complete-btn')?.addEventListener('click', handleCompleteBooking);
   $('#detail-cancel-btn')?.addEventListener('click', handleCancelBooking);
+  $('#detail-save-status')?.addEventListener('click', handleChangeStatus);
+  $('#detail-delete-btn')?.addEventListener('click', handleDeleteBooking);
 }
 
 function getActiveBooking() {
@@ -443,6 +445,11 @@ function openBookingDetail(bookingId) {
   confirmBtn.hidden = booking.status === 'confirmed' || booking.status === 'completed';
   completeBtn.hidden = booking.status !== 'confirmed';
   cancelBtn.hidden = booking.status === 'cancelled';
+
+  const statusSelect = $('#detail-status-select');
+  if (statusSelect) {
+    statusSelect.value = booking.status || 'pending';
+  }
 
   if (!dialog.open) dialog.showModal();
 }
@@ -640,6 +647,138 @@ async function handleCancelBooking() {
     renderSchedulePanel();
     $('#booking-detail-dialog').close();
     showToast(t('admin.detail.cancelled'), { duration: 4000 });
+  } catch (error) {
+    console.error(error);
+    showToast(storeErrorMessage(error), { duration: 8000 });
+  } finally {
+    btn.disabled = false;
+    deps.setStatus('');
+  }
+}
+
+async function handleChangeStatus() {
+  const booking = getActiveBooking();
+  if (!booking) return;
+
+  const nextStatus = $('#detail-status-select')?.value;
+  if (!nextStatus || nextStatus === booking.status) return;
+
+  const needsLock = nextStatus === 'confirmed' || nextStatus === 'completed';
+  if (needsLock && booking.status !== 'confirmed' && booking.status !== 'completed') {
+    const tempPending = { ...booking, status: 'pending' };
+    if (hasBookingConflict(tempPending, bookings, availability)) {
+      const proceed = await confirmAction({
+        title: t('admin.detail.conflictConfirmTitle'),
+        message: t('admin.detail.conflictConfirmMsg', {
+          date: formatDateMY(booking.eventDate, { lang: getLang() }),
+          start: formatTime12h(booking.startMin),
+          end: formatTime12h(booking.endMin)
+        }),
+        confirmLabel: t('admin.detail.conflictConfirmBtn'),
+        danger: true
+      });
+      if (!proceed) return;
+    }
+  }
+
+  const btn = $('#detail-save-status');
+  btn.disabled = true;
+  deps.setStatus('Updating…');
+
+  try {
+    const { db } = getFirebase();
+    const depositAmount = Number(booking.depositAmount) || settings.depositAmount || 50;
+    let depositPaid = Number(booking.depositPaid) || 0;
+    let fullPaid = Boolean(booking.fullPaid);
+
+    if (nextStatus === 'pending') {
+      depositPaid = 0;
+      fullPaid = false;
+    } else if (nextStatus === 'confirmed') {
+      depositPaid = Math.max(depositPaid, depositAmount);
+      fullPaid = false;
+    } else if (nextStatus === 'completed') {
+      depositPaid = Math.max(depositPaid, depositAmount);
+      fullPaid = true;
+    } else if (nextStatus === 'cancelled') {
+      fullPaid = false;
+    }
+
+    const slotRecord = needsLock
+      ? { startMin: Number(booking.startMin), endMin: Number(booking.endMin), type: 'booking' }
+      : null;
+
+    const updates = {
+      [`bookings/${booking.id}/status`]: nextStatus,
+      [`bookings/${booking.id}/depositPaid`]: depositPaid,
+      [`bookings/${booking.id}/fullPaid`]: fullPaid,
+      [`availability/${booking.eventDate}/slots/${booking.id}`]: slotRecord
+    };
+
+    await update(ref(db), updates);
+
+    booking.status = nextStatus;
+    booking.depositPaid = depositPaid;
+    booking.fullPaid = fullPaid;
+
+    if (needsLock) {
+      if (!availability[booking.eventDate]) availability[booking.eventDate] = {};
+      if (!availability[booking.eventDate].slots) availability[booking.eventDate].slots = {};
+      availability[booking.eventDate].slots[booking.id] = slotRecord;
+    } else if (availability[booking.eventDate]?.slots) {
+      delete availability[booking.eventDate].slots[booking.id];
+    }
+
+    renderDashboard();
+    renderSchedulePanel();
+    openBookingDetail(booking.id);
+    showToast(t('admin.detail.statusUpdated', { status: t(`admin.filter.${nextStatus}`) }), { duration: 4000 });
+  } catch (error) {
+    console.error(error);
+    showToast(storeErrorMessage(error), { duration: 8000 });
+  } finally {
+    btn.disabled = false;
+    deps.setStatus('');
+  }
+}
+
+async function handleDeleteBooking() {
+  const booking = getActiveBooking();
+  if (!booking) return;
+
+  const affectsSales = booking.status === 'confirmed' || booking.status === 'completed';
+  const okay = await confirmAction({
+    title: t('admin.detail.deleteConfirmTitle'),
+    message: affectsSales
+      ? t('admin.detail.deleteConfirmActive', { name: booking.clientName || 'Client', code: booking.bookingCode || '' })
+      : t('admin.detail.deleteConfirmSimple', { name: booking.clientName || 'Client', code: booking.bookingCode || '' }),
+    confirmLabel: t('admin.detail.deleteConfirmBtn'),
+    danger: true
+  });
+  if (!okay) return;
+
+  const btn = $('#detail-delete-btn');
+  btn.disabled = true;
+  deps.setStatus('Deleting…');
+
+  try {
+    const { db } = getFirebase();
+    const updates = {
+      [`bookings/${booking.id}`]: null,
+      [`availability/${booking.eventDate}/slots/${booking.id}`]: null
+    };
+    await update(ref(db), updates);
+
+    bookings = bookings.filter(b => b.id !== booking.id);
+    if (availability[booking.eventDate]?.slots) {
+      delete availability[booking.eventDate].slots[booking.id];
+    }
+    activeBookingId = null;
+
+    renderDashboard();
+    renderSchedulePanel();
+    $('#booking-detail-dialog').close();
+    showToast(t('admin.detail.deletedToast'), { duration: 4000 });
   } catch (error) {
     console.error(error);
     showToast(storeErrorMessage(error), { duration: 8000 });

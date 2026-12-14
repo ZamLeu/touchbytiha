@@ -231,6 +231,15 @@ export const TRANSLATIONS = {
     'admin.detail.cancelConfirmLocked': 'Cancelling "{name}" will reopen the {date} slot for other clients.',
     'admin.detail.cancelConfirmPending': 'Mark "{name}" as cancelled?',
     'admin.detail.cancelConfirmBtn': 'Yes, Cancel',
+    'admin.detail.changeStatus': 'Change Status',
+    'admin.detail.updateStatus': 'Update Status',
+    'admin.detail.statusUpdated': 'Status updated to {status}.',
+    'admin.detail.deletePermanent': 'Delete Booking Permanently',
+    'admin.detail.deleteConfirmTitle': 'Delete booking permanently?',
+    'admin.detail.deleteConfirmActive': 'Deleting "{name}" ({code}) cannot be undone. It will also remove this job from monthly sales/deposit totals and reopen its calendar slot.',
+    'admin.detail.deleteConfirmSimple': 'Permanently delete "{name}" ({code})? This cannot be undone.',
+    'admin.detail.deleteConfirmBtn': 'Delete Permanently',
+    'admin.detail.deletedToast': 'Booking permanently deleted.',
 
     // Admin — Manual Booking Modal
     'admin.manual.title': 'Add Manual Booking',
@@ -551,6 +560,15 @@ export const TRANSLATIONS = {
     'admin.detail.cancelConfirmLocked': 'Membatalkan "{name}" akan membuka semula slot {date} untuk pelanggan lain.',
     'admin.detail.cancelConfirmPending': 'Tandakan permohonan "{name}" sebagai dibatalkan?',
     'admin.detail.cancelConfirmBtn': 'Ya, Batalkan',
+    'admin.detail.changeStatus': 'Ubah Status',
+    'admin.detail.updateStatus': 'Kemaskini Status',
+    'admin.detail.statusUpdated': 'Status dikemaskini kepada {status}.',
+    'admin.detail.deletePermanent': 'Padam Rekod Kekal',
+    'admin.detail.deleteConfirmTitle': 'Padam rekod secara kekal?',
+    'admin.detail.deleteConfirmActive': 'Memadam "{name}" ({code}) tidak boleh diundur. Rekod ini juga akan dikeluarkan daripada jumlah jualan/deposit bulan ini dan slot tarikh akan dibuka semula.',
+    'admin.detail.deleteConfirmSimple': 'Padam rekod "{name}" ({code}) secara kekal? Tindakan ini tidak boleh diundur.',
+    'admin.detail.deleteConfirmBtn': 'Padam Kekal',
+    'admin.detail.deletedToast': 'Rekod tempahan telah dipadam kekal.',
 
     // Admin — Manual Booking Modal
     'admin.manual.title': 'Tambah Tempahan Manual',

@@ -413,6 +413,22 @@
           <button class="btn btn-success btn-block" type="button" id="detail-complete-btn" data-i18n="admin.detail.markCompleted" hidden>Mark Completed</button>
           <button class="btn btn-danger btn-block" type="button" id="detail-cancel-btn" data-i18n="admin.detail.cancelReject">Cancel / Reject</button>
         </div>
+
+        <div class="status-manage-box">
+          <label class="field">
+            <span class="field-label" data-i18n="admin.detail.changeStatus">Change Status</span>
+            <div class="status-manage-row">
+              <select class="input" id="detail-status-select">
+                <option value="pending" data-i18n="admin.filter.pending">Pending</option>
+                <option value="confirmed" data-i18n="admin.filter.confirmed">Confirmed</option>
+                <option value="completed" data-i18n="admin.filter.completed">Completed</option>
+                <option value="cancelled" data-i18n="admin.filter.cancelled">Cancelled</option>
+              </select>
+              <button class="btn btn-secondary btn-sm" type="button" id="detail-save-status" data-i18n="admin.detail.updateStatus">Update Status</button>
+            </div>
+          </label>
+          <button class="btn btn-ghost-danger btn-sm btn-block" type="button" id="detail-delete-btn" data-i18n="admin.detail.deletePermanent">Delete Booking Permanently</button>
+        </div>
       </div>
     </div>
   </dialog>

@@ -1244,6 +1244,24 @@ textarea.input { resize: vertical; line-height: 1.6; padding: var(--space-md); }
   gap: var(--space-sm);
 }
 
+.status-manage-box {
+  display: grid;
+  gap: var(--space-md);
+  padding-top: var(--space-md);
+  border-top: 1px solid var(--border);
+}
+
+.status-manage-row {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto;
+  gap: var(--space-xs);
+  align-items: center;
+}
+
+.status-manage-row .btn {
+  min-height: 48px;
+}
+
 .btn-whatsapp {
   background: #1f8a4c;
   color: #fff;
