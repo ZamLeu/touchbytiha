@@ -33,7 +33,6 @@ import {
   toDateISO,
   parseDateISO,
   isWeekendDate,
-  getCurrentWeekRangeISO,
   formatDateMY,
   formatMonthYearMY,
   minutesToHHMM,
@@ -306,11 +305,10 @@ function renderMonthBar() {
 }
 
 function renderKPIs() {
-  const now = new Date();
-  const { weekStartISO, weekEndISO } = getCurrentWeekRangeISO(now);
+  const todayISO = toDateISO(new Date());
 
   let pendingCount = 0;
-  let weekJobsCount = 0;
+  let upcomingJobsCount = 0;
   let monthCompletedPax = 0;
   let monthDepositSum = 0;
   let monthRevenueSum = 0;
@@ -322,9 +320,9 @@ function renderKPIs() {
 
     const isConfirmedOrCompleted = b.status === 'confirmed' || b.status === 'completed';
 
-    // Bug fix: count BOTH confirmed and completed jobs within the current Mon–Sun week
-    if (isConfirmedOrCompleted && b.eventDate >= weekStartISO && b.eventDate <= weekEndISO) {
-      weekJobsCount += 1;
+    // Count all upcoming Confirmed bookings from today onwards
+    if (b.status === 'confirmed' && String(b.eventDate || '') >= todayISO) {
+      upcomingJobsCount += 1;
     }
 
     if (String(b.eventDate || '').startsWith(selectedMonth)) {
@@ -345,7 +343,7 @@ function renderKPIs() {
   const kpiRevenue = $('#kpi-revenue');
 
   if (kpiPending) kpiPending.textContent = String(pendingCount);
-  if (kpiWeek) kpiWeek.textContent = String(weekJobsCount);
+  if (kpiWeek) kpiWeek.textContent = String(upcomingJobsCount);
   if (kpiPax) kpiPax.textContent = String(monthCompletedPax);
   if (kpiDeposit) kpiDeposit.textContent = formatRM(monthDepositSum);
   if (kpiRevenue) kpiRevenue.textContent = formatRM(monthRevenueSum);
