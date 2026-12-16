@@ -113,7 +113,23 @@
           </div>
         </div>
 
-        <div class="kpi-grid" aria-label="Current month overview">
+        <div class="month-bar" aria-label="Select month">
+          <div class="month-nav">
+            <button class="icon-btn month-nav-btn" type="button" id="month-prev" data-i18n-aria="admin.month.prev" aria-label="Previous month">
+              <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><polyline points="15 18 9 12 15 6"></polyline></svg>
+            </button>
+            <strong class="month-label" id="month-label">December 2026</strong>
+            <button class="icon-btn month-nav-btn" type="button" id="month-next" data-i18n-aria="admin.month.next" aria-label="Next month">
+              <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><polyline points="9 18 15 12 9 6"></polyline></svg>
+            </button>
+          </div>
+          <div class="month-actions">
+            <button class="btn btn-secondary btn-sm" type="button" id="toggle-month-filter" aria-pressed="false" data-i18n="admin.month.allDates">All dates</button>
+            <button class="btn btn-secondary btn-sm" type="button" id="open-monthly-history" data-i18n="admin.month.history">History</button>
+          </div>
+        </div>
+
+        <div class="kpi-grid kpi-grid-5" aria-label="Monthly overview">
           <div class="kpi-card kpi-pending">
             <div class="kpi-top">
               <span class="kpi-label" data-i18n="admin.kpi.pending">Pending Review</span>
@@ -131,6 +147,15 @@
               </span>
             </div>
             <strong class="kpi-value" id="kpi-week">0</strong>
+          </div>
+          <div class="kpi-card kpi-pax">
+            <div class="kpi-top">
+              <span class="kpi-label" data-i18n="admin.kpi.pax">Clients Made Up</span>
+              <span class="kpi-icon" aria-hidden="true">
+                <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M17 21v-2a4 4 0 0 0-4-4H5a4 4 0 0 0-4 4v2"></path><circle cx="9" cy="7" r="4"></circle><path d="M23 21v-2a4 4 0 0 0-3-3.87"></path><path d="M16 3.13a4 4 0 0 1 0 7.75"></path></svg>
+              </span>
+            </div>
+            <strong class="kpi-value" id="kpi-pax">0</strong>
           </div>
           <div class="kpi-card kpi-deposit">
             <div class="kpi-top">
@@ -210,6 +235,73 @@
 
           <h4 class="list-title" data-i18n="admin.schedule.activeTitle">Locked Slots &amp; Active Blocks</h4>
           <ul class="admin-list" id="list-availability-blocks"></ul>
+        </div>
+
+        <div class="tool-card">
+          <h3 data-i18n="admin.openDate.title">Open Extra Date (Any Day)</h3>
+          <p class="panel-hint" data-i18n="admin.openDate.hint">Open a specific weekday or short-notice weekend date so clients can book immediately (bypasses the 7-day lead time).</p>
+          <form id="open-date-form" class="settings-form">
+            <label class="field">
+              <span class="field-label" data-i18n="admin.openDate.date">Date to Open</span>
+              <input class="input" type="date" id="open-date-input" required>
+            </label>
+
+            <div class="radio-group" role="radiogroup" aria-label="Operating hours mode">
+              <label class="radio-pill">
+                <input type="radio" name="openHoursMode" value="default" checked>
+                <span data-i18n="admin.openDate.defaultHours">Default hours (5:00 AM – 8:00 PM)</span>
+              </label>
+              <label class="radio-pill">
+                <input type="radio" name="openHoursMode" value="custom">
+                <span data-i18n="admin.openDate.customHours">Custom hours</span>
+              </label>
+            </div>
+
+            <div class="field-row" id="open-hours-fields" hidden>
+              <label class="field">
+                <span class="field-label" data-i18n="admin.schedule.from">From</span>
+                <select class="input" id="open-start-time"></select>
+              </label>
+              <label class="field">
+                <span class="field-label" data-i18n="admin.schedule.to">To</span>
+                <select class="input" id="open-end-time"></select>
+              </label>
+            </div>
+
+            <label class="field">
+              <span class="field-label" data-i18n="admin.openDate.label">Note (optional)</span>
+              <input class="input" type="text" id="open-date-label" data-i18n-placeholder="admin.openDate.labelPh" placeholder="e.g. Public holiday / Annual leave">
+            </label>
+
+            <button class="btn btn-primary" type="submit" id="open-date-submit" data-i18n="admin.openDate.submit">Open Date</button>
+          </form>
+
+          <h4 class="list-title" data-i18n="admin.openDate.activeTitle">Extra Opened Dates</h4>
+          <ul class="admin-list" id="list-open-dates"></ul>
+        </div>
+
+        <div class="tool-card">
+          <h3 data-i18n="admin.quotation.title">WhatsApp Quotation Template</h3>
+          <p class="panel-hint" data-i18n="admin.quotation.hint">Customize the message sent when you tap "Send Quotation (WhatsApp)". Tap any tag below to insert dynamic booking details.</p>
+          <form id="quotation-template-form" class="settings-form">
+            <div class="field">
+              <span class="field-label" data-i18n="admin.quotation.tagsLabel">Tap to insert placeholder</span>
+              <div class="placeholder-chips" id="quotation-placeholder-chips"></div>
+            </div>
+
+            <label class="field">
+              <span class="field-label" data-i18n="admin.quotation.templateLabel">Message Template</span>
+              <textarea class="input quotation-textarea" id="setting-quotation-template" rows="12"></textarea>
+            </label>
+
+            <pre class="quotation-preview" id="quotation-preview-box" hidden></pre>
+
+            <div class="quotation-actions">
+              <button class="btn btn-secondary btn-sm" type="button" id="preview-quotation-btn" data-i18n="admin.quotation.previewBtn">Preview</button>
+              <button class="btn btn-ghost btn-sm" type="button" id="reset-quotation-btn" data-i18n="admin.quotation.resetBtn">Reset Default</button>
+              <button class="btn btn-primary btn-sm" type="submit" id="save-quotation-btn" data-i18n="admin.quotation.saveBtn">Save Template</button>
+            </div>
+          </form>
         </div>
 
         <div class="tool-card">
@@ -532,6 +624,39 @@
         <button class="btn btn-primary" type="submit" id="manual-booking-submit" data-i18n="admin.manual.save">Save Booking</button>
       </div>
     </form>
+  </dialog>
+
+  <dialog class="modal" id="monthly-history-dialog">
+    <div class="modal-form">
+      <div class="modal-head">
+        <h2 data-i18n="admin.history.title">Monthly Sales &amp; History</h2>
+        <button class="icon-btn" type="button" id="monthly-history-close" aria-label="Close">×</button>
+      </div>
+      <div class="modal-body">
+        <div class="history-summary-box">
+          <span class="field-label" data-i18n="admin.history.allTime">All-Time Summary</span>
+          <div class="history-summary-grid">
+            <div class="history-stat">
+              <span data-i18n="admin.history.totalJobs">Total Jobs</span>
+              <strong id="history-total-jobs">0</strong>
+            </div>
+            <div class="history-stat">
+              <span data-i18n="admin.history.totalPax">People Made Up</span>
+              <strong id="history-total-pax">0</strong>
+            </div>
+            <div class="history-stat">
+              <span data-i18n="admin.history.totalDeposits">Total Deposits</span>
+              <strong id="history-total-deposits">RM0</strong>
+            </div>
+            <div class="history-stat">
+              <span data-i18n="admin.history.totalSales">Total Sales</span>
+              <strong id="history-total-sales">RM0</strong>
+            </div>
+          </div>
+        </div>
+        <ul class="history-list" id="list-monthly-history"></ul>
+      </div>
+    </div>
   </dialog>
 
   <script type="module" src="../js/admin/app.js"></script>

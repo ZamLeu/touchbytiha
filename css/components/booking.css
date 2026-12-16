@@ -165,7 +165,21 @@
   font-weight: 600;
 }
 
-.cal-day.is-weekend:not(:disabled):hover {
+.cal-day.is-extra-open:not(:disabled) {
+  color: #19613a;
+  background: #eaf5ef;
+  border-color: #bfe0cd;
+  font-weight: 600;
+}
+
+[data-theme="dark"] .cal-day.is-extra-open:not(:disabled) {
+  color: #93dfb3;
+  background: #1a2e23;
+  border-color: #2f5440;
+}
+
+.cal-day.is-weekend:not(:disabled):hover,
+.cal-day.is-extra-open:not(:disabled):hover {
   border-color: var(--accent);
   background: var(--accent-soft);
 }
@@ -173,7 +187,9 @@
 .cal-day.is-selected,
 .cal-day.is-selected:hover,
 .cal-day.is-weekend.is-selected:not(:disabled),
-.cal-day.is-weekend.is-selected:not(:disabled):hover {
+.cal-day.is-weekend.is-selected:not(:disabled):hover,
+.cal-day.is-extra-open.is-selected:not(:disabled),
+.cal-day.is-extra-open.is-selected:not(:disabled):hover {
   background: #9e5b40;
   color: #fdf8f5;
   border-color: #9e5b40;
@@ -184,7 +200,9 @@
 [data-theme="dark"] .cal-day.is-selected,
 [data-theme="dark"] .cal-day.is-selected:hover,
 [data-theme="dark"] .cal-day.is-weekend.is-selected:not(:disabled),
-[data-theme="dark"] .cal-day.is-weekend.is-selected:not(:disabled):hover {
+[data-theme="dark"] .cal-day.is-weekend.is-selected:not(:disabled):hover,
+[data-theme="dark"] .cal-day.is-extra-open.is-selected:not(:disabled),
+[data-theme="dark"] .cal-day.is-extra-open.is-selected:not(:disabled):hover {
   background: var(--accent);
   color: #1f1815;
   border-color: var(--accent);
@@ -217,6 +235,16 @@
   border-radius: 3px;
   background: var(--bg-elevated);
   border: 1px solid var(--border);
+}
+
+.cal-dot.is-extra {
+  background: #eaf5ef;
+  border-color: #7cc09a;
+}
+
+[data-theme="dark"] .cal-dot.is-extra {
+  background: #1a2e23;
+  border-color: #4d8a68;
 }
 
 .cal-dot.is-active {
@@ -383,6 +411,23 @@
   background: var(--accent-soft);
   border: 1px solid var(--border);
   border-radius: var(--radius-md);
+}
+
+.morning-charge-note {
+  padding: var(--space-sm) var(--space-md);
+  font-size: var(--text-sm);
+  font-weight: 600;
+  color: #7a4206;
+  background: #fdf4e7;
+  border: 1px solid #eccf9e;
+  border-radius: var(--radius-md);
+  line-height: 1.5;
+}
+
+[data-theme="dark"] .morning-charge-note {
+  color: #f6ce8b;
+  background: #2e2418;
+  border-color: #543e21;
 }
 
 /* ========================================

@@ -19,6 +19,8 @@ import { storeErrorMessage } from './store.js';
 import { confirmAction, showToast, renderEmpty } from './ui.js';
 import {
   DEFAULT_BOOKING_SETTINGS,
+  DEFAULT_QUOTATION_TEMPLATE,
+  QUOTATION_PLACEHOLDERS,
   EVENT_TYPES,
   SKIN_TYPES,
   MANUAL_TRANSPORT_ID,
@@ -31,7 +33,9 @@ import {
   toDateISO,
   parseDateISO,
   isWeekendDate,
+  getCurrentWeekRangeISO,
   formatDateMY,
+  formatMonthYearMY,
   minutesToHHMM,
   hhmmToMinutes,
   formatTime12h,
@@ -58,6 +62,29 @@ let settings = normalizeBookingSettings(DEFAULT_BOOKING_SETTINGS);
 let activeFilter = 'all';
 let activeBookingId = null;
 let draftZones = [];
+let selectedMonth = toDateISO(new Date()).slice(0, 7); // YYYY-MM
+let filterByMonth = false;
+
+const SAMPLE_BOOKING = {
+  bookingCode: 'TBT-20261226-AB2C',
+  clientName: 'Nurul Aina',
+  eventDate: '2026-12-26',
+  eventType: 'Nikah',
+  phone: '011-1234 5678',
+  fullAddress: 'Ipoh, Perak',
+  eventStartTime: '10:00',
+  readyByTime: '09:00',
+  startMin: 390,
+  pax: 2,
+  skinType: '1 Normal, 1 Oily',
+  serviceTitle: 'Bridal',
+  servicePrice: 'RM200',
+  addons: [{ title: 'Fake Eyelashes', price: '+RM5' }],
+  transportZone: 'Ipoh',
+  transportFee: 30,
+  estimatedTotal: 435,
+  depositAmount: 50
+};
 
 let deps = {
   getServices: () => [],
@@ -70,10 +97,14 @@ let deps = {
 
 export function initBookingsModule(options = {}) {
   deps = { ...deps, ...options };
+  bindMonthBar();
+  bindHistoryDialog();
   bindFilterPills();
   bindDetailDialog();
   bindManualDialog();
   bindScheduleForm();
+  bindOpenDateForm();
+  bindQuotationForm();
   bindSettingsForm();
 }
 
@@ -99,6 +130,8 @@ export async function loadBookingsData() {
 
   renderDashboard();
   renderSchedulePanel();
+  renderOpenDatesList();
+  renderQuotationPanel();
   renderSettingsPanel();
 }
 
@@ -109,6 +142,10 @@ export function getBookingSettingsState() {
 export function refreshBookingsUI() {
   renderDashboard();
   renderSchedulePanel();
+  renderOpenDatesList();
+  if ($('#monthly-history-dialog')?.open) {
+    renderMonthlyHistoryDialog();
+  }
   if (activeBookingId && $('#booking-detail-dialog')?.open) {
     openBookingDetail(activeBookingId);
   }
@@ -126,21 +163,155 @@ function sortBookingsByDate(list) {
   });
 }
 
+function formatMonthKeyLabel(monthKey, lang) {
+  const [y, m] = String(monthKey || '').split('-').map(Number);
+  if (!y || !m) return monthKey;
+  return formatMonthYearMY(y, m - 1, lang);
+}
+
+function shiftSelectedMonth(delta) {
+  const [y, m] = selectedMonth.split('-').map(Number);
+  const d = new Date(y, (m - 1) + delta, 1, 12, 0, 0, 0);
+  selectedMonth = `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}`;
+  renderDashboard();
+}
+
+function bindMonthBar() {
+  $('#month-prev')?.addEventListener('click', () => shiftSelectedMonth(-1));
+  $('#month-next')?.addEventListener('click', () => shiftSelectedMonth(1));
+  $('#toggle-month-filter')?.addEventListener('click', () => {
+    filterByMonth = !filterByMonth;
+    renderDashboard();
+  });
+  $('#open-monthly-history')?.addEventListener('click', () => {
+    renderMonthlyHistoryDialog();
+    $('#monthly-history-dialog')?.showModal();
+  });
+}
+
+function bindHistoryDialog() {
+  const dialog = $('#monthly-history-dialog');
+  if (!dialog) return;
+  $('#monthly-history-close')?.addEventListener('click', () => dialog.close());
+  dialog.addEventListener('click', (event) => {
+    if (event.target === dialog) dialog.close();
+  });
+}
+
+function renderMonthlyHistoryDialog() {
+  const list = $('#list-monthly-history');
+  if (!list) return;
+  list.textContent = '';
+
+  const lang = getLang();
+  const byMonth = new Map();
+  let allJobs = 0;
+  let allPax = 0;
+  let allDeposits = 0;
+  let allSales = 0;
+
+  for (const b of bookings) {
+    const isCounted = b.status === 'confirmed' || b.status === 'completed';
+    if (!isCounted || !b.eventDate) continue;
+
+    const monthKey = String(b.eventDate).slice(0, 7);
+    if (!/^\d{4}-\d{2}$/.test(monthKey)) continue;
+
+    if (!byMonth.has(monthKey)) {
+      byMonth.set(monthKey, { monthKey, jobs: 0, completedPax: 0, deposits: 0, sales: 0 });
+    }
+    const bucket = byMonth.get(monthKey);
+    const dep = Number(b.depositPaid) || 0;
+    const total = Number(b.estimatedTotal) || 0;
+    const completedPax = b.status === 'completed' ? (Number(b.pax) || 1) : 0;
+
+    bucket.jobs += 1;
+    bucket.completedPax += completedPax;
+    bucket.deposits += dep;
+    bucket.sales += total;
+
+    allJobs += 1;
+    allPax += completedPax;
+    allDeposits += dep;
+    allSales += total;
+  }
+
+  $('#history-total-jobs').textContent = String(allJobs);
+  $('#history-total-pax').textContent = String(allPax);
+  $('#history-total-deposits').textContent = formatRM(allDeposits);
+  $('#history-total-sales').textContent = formatRM(allSales);
+
+  const months = Array.from(byMonth.values()).sort((a, b) => b.monthKey.localeCompare(a.monthKey));
+  if (!months.length) {
+    renderEmpty(list, t('admin.history.empty'));
+    return;
+  }
+
+  months.forEach(item => {
+    const li = document.createElement('li');
+    const btn = document.createElement('button');
+    btn.type = 'button';
+    btn.className = `history-row-btn${item.monthKey === selectedMonth ? ' is-current' : ''}`;
+    btn.addEventListener('click', () => {
+      selectedMonth = item.monthKey;
+      filterByMonth = true;
+      renderDashboard();
+      $('#monthly-history-dialog')?.close();
+    });
+
+    const left = document.createElement('div');
+    left.className = 'history-row-left';
+
+    const title = document.createElement('span');
+    title.className = 'history-row-month';
+    title.textContent = formatMonthKeyLabel(item.monthKey, lang);
+
+    const meta = document.createElement('span');
+    meta.className = 'history-row-meta';
+    meta.textContent = t('admin.history.rowMeta', {
+      jobs: item.jobs,
+      pax: item.completedPax,
+      deposits: formatRM(item.deposits)
+    });
+
+    left.append(title, meta);
+
+    const sales = document.createElement('strong');
+    sales.className = 'history-row-sales';
+    sales.textContent = formatRM(item.sales);
+
+    btn.append(left, sales);
+    li.appendChild(btn);
+    list.appendChild(li);
+  });
+}
+
 function renderDashboard() {
+  renderMonthBar();
   renderKPIs();
   renderFilterCounts();
   renderBookingList();
 }
 
+function renderMonthBar() {
+  const label = $('#month-label');
+  if (label) label.textContent = formatMonthKeyLabel(selectedMonth, getLang());
+
+  const toggleBtn = $('#toggle-month-filter');
+  if (toggleBtn) {
+    toggleBtn.classList.toggle('is-active', filterByMonth);
+    toggleBtn.setAttribute('aria-pressed', String(filterByMonth));
+    toggleBtn.textContent = filterByMonth ? t('admin.month.onlyThisMonth') : t('admin.month.allDates');
+  }
+}
+
 function renderKPIs() {
   const now = new Date();
-  const todayISO = toDateISO(now);
-  const nextWeekDate = new Date(now.getFullYear(), now.getMonth(), now.getDate() + 7, 12, 0, 0, 0);
-  const nextWeekISO = toDateISO(nextWeekDate);
-  const currentMonthPrefix = todayISO.slice(0, 7); // YYYY-MM
+  const { weekStartISO, weekEndISO } = getCurrentWeekRangeISO(now);
 
   let pendingCount = 0;
   let weekJobsCount = 0;
+  let monthCompletedPax = 0;
   let monthDepositSum = 0;
   let monthRevenueSum = 0;
 
@@ -149,24 +320,33 @@ function renderKPIs() {
       pendingCount += 1;
     }
 
-    if (b.status === 'confirmed' && b.eventDate >= todayISO && b.eventDate <= nextWeekISO) {
+    const isConfirmedOrCompleted = b.status === 'confirmed' || b.status === 'completed';
+
+    // Bug fix: count BOTH confirmed and completed jobs within the current Mon–Sun week
+    if (isConfirmedOrCompleted && b.eventDate >= weekStartISO && b.eventDate <= weekEndISO) {
       weekJobsCount += 1;
     }
 
-    const isConfirmedOrCompleted = b.status === 'confirmed' || b.status === 'completed';
-    if (isConfirmedOrCompleted && String(b.eventDate || '').startsWith(currentMonthPrefix)) {
-      monthDepositSum += Number(b.depositPaid) || 0;
-      monthRevenueSum += Number(b.estimatedTotal) || 0;
+    if (String(b.eventDate || '').startsWith(selectedMonth)) {
+      if (b.status === 'completed') {
+        monthCompletedPax += Number(b.pax) || 1;
+      }
+      if (isConfirmedOrCompleted) {
+        monthDepositSum += Number(b.depositPaid) || 0;
+        monthRevenueSum += Number(b.estimatedTotal) || 0;
+      }
     }
   }
 
   const kpiPending = $('#kpi-pending');
   const kpiWeek = $('#kpi-week');
+  const kpiPax = $('#kpi-pax');
   const kpiDeposit = $('#kpi-deposit');
   const kpiRevenue = $('#kpi-revenue');
 
   if (kpiPending) kpiPending.textContent = String(pendingCount);
   if (kpiWeek) kpiWeek.textContent = String(weekJobsCount);
+  if (kpiPax) kpiPax.textContent = String(monthCompletedPax);
   if (kpiDeposit) kpiDeposit.textContent = formatRM(monthDepositSum);
   if (kpiRevenue) kpiRevenue.textContent = formatRM(monthRevenueSum);
 
@@ -178,9 +358,16 @@ function renderKPIs() {
   }
 }
 
+function getScopedBookings() {
+  return filterByMonth
+    ? bookings.filter(b => String(b.eventDate || '').startsWith(selectedMonth))
+    : bookings;
+}
+
 function renderFilterCounts() {
-  const counts = { all: bookings.length, pending: 0, confirmed: 0, completed: 0, cancelled: 0 };
-  for (const b of bookings) {
+  const scoped = getScopedBookings();
+  const counts = { all: scoped.length, pending: 0, confirmed: 0, completed: 0, cancelled: 0 };
+  for (const b of scoped) {
     if (counts[b.status] !== undefined) counts[b.status] += 1;
   }
 
@@ -235,10 +422,11 @@ function renderBookingList() {
   if (!list) return;
   list.textContent = '';
 
+  const scoped = getScopedBookings();
   const filtered = sortBookingsByDate(
     activeFilter === 'all'
-      ? bookings
-      : bookings.filter(b => b.status === activeFilter)
+      ? scoped
+      : scoped.filter(b => b.status === activeFilter)
   );
 
   if (!filtered.length) {
@@ -814,7 +1002,7 @@ function bindManualDialog() {
   dateInput?.addEventListener('change', () => {
     const val = dateInput.value;
     const hint = $('#manual-date-hint');
-    if (val && !isWeekendDate(val)) {
+    if (val && !isWeekendDate(val) && !settings.openDates?.[val]) {
       hint.textContent = t('admin.manual.weekdayHint');
     } else {
       hint.textContent = '';
@@ -945,7 +1133,8 @@ function populateManualReadyBySelect() {
   const dateISO = $('#manual-date').value;
   const pax = Math.max(1, Number($('#manual-pax').value) || 1);
   const dayAvail = dateISO ? availability[dateISO] : null;
-  const options = getReadyBySlotOptions(dayAvail, pax, settings);
+  const openOverride = dateISO ? settings.openDates?.[dateISO] : null;
+  const options = getReadyBySlotOptions(dayAvail, pax, settings, openOverride);
 
   select.textContent = '';
   options.forEach(opt => {
@@ -1021,7 +1210,8 @@ async function handleManualSubmit(event) {
   const depositAmount = settings.depositAmount || 50;
 
   const readyByMin = hhmmToMinutes(readyByTime);
-  const win = computeBookingWindow(readyByMin, pax, settings);
+  const openOverride = settings.openDates?.[eventDate] || null;
+  const win = computeBookingWindow(readyByMin, pax, settings, openOverride);
 
   const submitBtn = $('#manual-booking-submit');
   submitBtn.disabled = true;
@@ -1308,6 +1498,252 @@ async function removeAvailabilityBlock(entry) {
 }
 
 /* ------------------------------------------------------------------ */
+/* Open Extra Date (Any Day — Weekday or Short-Notice Weekend)         */
+/* ------------------------------------------------------------------ */
+
+function bindOpenDateForm() {
+  const form = $('#open-date-form');
+  if (!form) return;
+
+  const modeInputs = $$('input[name="openHoursMode"]', form);
+  const rangeFields = $('#open-hours-fields');
+  const syncMode = () => {
+    const mode = $('input[name="openHoursMode"]:checked', form)?.value || 'default';
+    rangeFields.hidden = mode === 'default';
+  };
+  modeInputs.forEach(input => input.addEventListener('change', syncMode));
+  syncMode();
+
+  // Populate 30-min time options from 05:00 to 23:00 (supports evening weekday slots)
+  const startSel = $('#open-start-time');
+  const endSel = $('#open-end-time');
+  for (let m = OPEN_MIN; m <= 1380; m += 30) {
+    const hhmm = minutesToHHMM(m);
+    const label = formatTime12h(m);
+    const o1 = document.createElement('option');
+    o1.value = hhmm;
+    o1.textContent = label;
+    startSel.appendChild(o1);
+
+    const o2 = document.createElement('option');
+    o2.value = hhmm;
+    o2.textContent = label;
+    endSel.appendChild(o2);
+  }
+  startSel.value = '05:00';
+  endSel.value = '20:00';
+
+  const dateInput = $('#open-date-input');
+  const todayISO = toDateISO(new Date());
+  if (dateInput) {
+    dateInput.min = todayISO;
+    dateInput.value = todayISO;
+  }
+
+  form.addEventListener('submit', async (event) => {
+    event.preventDefault();
+    const dateISO = dateInput.value;
+    const mode = $('input[name="openHoursMode"]:checked', form)?.value || 'default';
+    const label = $('#open-date-label').value.trim();
+
+    if (!dateISO || dateISO < toDateISO(new Date())) {
+      showToast(t('admin.openDate.errPast'), { duration: 4000 });
+      return;
+    }
+
+    let startMin = OPEN_MIN;
+    let endMin = CLOSE_MIN;
+    if (mode === 'custom') {
+      startMin = hhmmToMinutes(startSel.value);
+      endMin = hhmmToMinutes(endSel.value);
+      if (!Number.isFinite(startMin) || !Number.isFinite(endMin) || endMin <= startMin) {
+        showToast(t('admin.schedule.errRange'), { duration: 4000 });
+        return;
+      }
+    }
+
+    const submitBtn = $('#open-date-submit');
+    submitBtn.disabled = true;
+    deps.setStatus('Saving…');
+
+    try {
+      const { db } = getFirebase();
+      const entry = { date: dateISO, label, startMin, endMin };
+      await set(ref(db, `bookingSettings/openDates/${dateISO}`), entry);
+      if (!settings.openDates) settings.openDates = {};
+      settings.openDates[dateISO] = entry;
+
+      $('#open-date-label').value = '';
+      renderOpenDatesList();
+      showToast(t('admin.openDate.openedToast', { date: formatDateMY(dateISO, { lang: getLang() }) }), { duration: 4000 });
+    } catch (error) {
+      console.error(error);
+      showToast(storeErrorMessage(error), { duration: 8000 });
+    } finally {
+      submitBtn.disabled = false;
+      deps.setStatus('');
+    }
+  });
+}
+
+function renderOpenDatesList() {
+  const list = $('#list-open-dates');
+  if (!list) return;
+  list.textContent = '';
+
+  const todayISO = toDateISO(new Date());
+  const lang = getLang();
+  const entries = Object.values(settings.openDates || {})
+    .filter(item => item && item.date >= todayISO)
+    .sort((a, b) => a.date.localeCompare(b.date));
+
+  if (!entries.length) {
+    renderEmpty(list, t('admin.openDate.empty'));
+    return;
+  }
+
+  entries.forEach(entry => {
+    const li = document.createElement('li');
+    li.className = 'admin-row no-thumb schedule-row';
+
+    const text = document.createElement('div');
+    text.className = 'admin-row-text';
+
+    const title = document.createElement('div');
+    title.className = 'admin-row-title';
+    const titleSpan = document.createElement('span');
+    titleSpan.textContent = formatDateMY(entry.date, { lang });
+    title.appendChild(titleSpan);
+
+    const badge = document.createElement('span');
+    badge.className = 'badge badge-open';
+    badge.textContent = t('admin.openDate.badge');
+    title.appendChild(badge);
+
+    const sub = document.createElement('div');
+    sub.className = 'admin-row-sub';
+    const hoursText = `${formatTime12h(entry.startMin)} – ${formatTime12h(entry.endMin)}`;
+    sub.textContent = entry.label ? `${hoursText} · ${entry.label}` : hoursText;
+
+    text.append(title, sub);
+    li.appendChild(text);
+
+    const closeBtn = document.createElement('button');
+    closeBtn.type = 'button';
+    closeBtn.className = 'btn btn-secondary btn-sm';
+    closeBtn.textContent = t('admin.openDate.closeBtn');
+    closeBtn.addEventListener('click', () => removeOpenDate(entry.date));
+    li.appendChild(closeBtn);
+
+    list.appendChild(li);
+  });
+}
+
+async function removeOpenDate(dateISO) {
+  deps.setStatus('Updating…');
+  try {
+    const { db } = getFirebase();
+    await set(ref(db, `bookingSettings/openDates/${dateISO}`), null);
+    if (settings.openDates) delete settings.openDates[dateISO];
+    renderOpenDatesList();
+    showToast(t('admin.openDate.closedToast'), { duration: 4000 });
+  } catch (error) {
+    console.error(error);
+    showToast(storeErrorMessage(error), { duration: 8000 });
+  } finally {
+    deps.setStatus('');
+  }
+}
+
+/* ------------------------------------------------------------------ */
+/* WhatsApp Quotation Template Editor                                  */
+/* ------------------------------------------------------------------ */
+
+function bindQuotationForm() {
+  const form = $('#quotation-template-form');
+  const chipsWrap = $('#quotation-placeholder-chips');
+  const textarea = $('#setting-quotation-template');
+  const previewBox = $('#quotation-preview-box');
+  const previewBtn = $('#preview-quotation-btn');
+  if (!form || !textarea) return;
+
+  if (chipsWrap) {
+    chipsWrap.textContent = '';
+    QUOTATION_PLACEHOLDERS.forEach(token => {
+      const chip = document.createElement('button');
+      chip.type = 'button';
+      chip.className = 'placeholder-chip';
+      chip.textContent = token;
+      chip.addEventListener('click', () => {
+        const start = textarea.selectionStart ?? textarea.value.length;
+        const end = textarea.selectionEnd ?? textarea.value.length;
+        textarea.value = textarea.value.slice(0, start) + token + textarea.value.slice(end);
+        textarea.focus();
+        const cursor = start + token.length;
+        textarea.setSelectionRange(cursor, cursor);
+        if (previewBox && !previewBox.hidden) updateQuotationPreview();
+      });
+      chipsWrap.appendChild(chip);
+    });
+  }
+
+  const updateQuotationPreview = () => {
+    if (!previewBox) return;
+    previewBox.textContent = buildQuotationWhatsAppMessage(SAMPLE_BOOKING, {
+      ...settings,
+      quotationTemplate: textarea.value
+    });
+  };
+
+  textarea.addEventListener('input', () => {
+    if (previewBox && !previewBox.hidden) updateQuotationPreview();
+  });
+
+  previewBtn?.addEventListener('click', () => {
+    const willShow = previewBox.hidden;
+    previewBox.hidden = !willShow;
+    if (willShow) updateQuotationPreview();
+    previewBtn.textContent = willShow ? t('admin.quotation.hidePreviewBtn') : t('admin.quotation.previewBtn');
+  });
+
+  $('#reset-quotation-btn')?.addEventListener('click', () => {
+    textarea.value = DEFAULT_QUOTATION_TEMPLATE;
+    if (previewBox && !previewBox.hidden) updateQuotationPreview();
+    showToast(t('admin.quotation.resetToast'), { duration: 4000 });
+  });
+
+  form.addEventListener('submit', async (event) => {
+    event.preventDefault();
+    const saveBtn = $('#save-quotation-btn');
+    saveBtn.disabled = true;
+    deps.setStatus('Saving…');
+
+    try {
+      const rawText = textarea.value.trim();
+      const valueToSave = rawText === DEFAULT_QUOTATION_TEMPLATE.trim() ? '' : rawText;
+      const { db } = getFirebase();
+      await update(ref(db, 'bookingSettings'), { quotationTemplate: valueToSave });
+      settings.quotationTemplate = valueToSave;
+      showToast(t('admin.quotation.savedToast'), { duration: 4000 });
+    } catch (error) {
+      console.error(error);
+      showToast(storeErrorMessage(error), { duration: 8000 });
+    } finally {
+      saveBtn.disabled = false;
+      deps.setStatus('');
+    }
+  });
+}
+
+function renderQuotationPanel() {
+  const textarea = $('#setting-quotation-template');
+  if (!textarea) return;
+  textarea.value = (settings.quotationTemplate && settings.quotationTemplate.trim())
+    ? settings.quotationTemplate
+    : DEFAULT_QUOTATION_TEMPLATE;
+}
+
+/* ------------------------------------------------------------------ */
 /* Booking Settings & Transport Zones CRUD                             */
 /* ------------------------------------------------------------------ */
 
@@ -1348,11 +1784,21 @@ function bindSettingsForm() {
         extraPaxHours: Number($('#setting-extra-hours').value),
         travelBufferHours: Number($('#setting-buffer-hours').value),
         leadTimeDays: Number($('#setting-lead-days').value),
-        transportZones: draftZones
+        transportZones: draftZones,
+        openDates: settings.openDates,
+        quotationTemplate: settings.quotationTemplate
       });
 
       const { db } = getFirebase();
-      await set(ref(db, 'bookingSettings'), next);
+      await update(ref(db, 'bookingSettings'), {
+        whatsappNumber: next.whatsappNumber,
+        depositAmount: next.depositAmount,
+        baseDurationHours: next.baseDurationHours,
+        extraPaxHours: next.extraPaxHours,
+        travelBufferHours: next.travelBufferHours,
+        leadTimeDays: next.leadTimeDays,
+        transportZones: next.transportZones
+      });
       settings = next;
       draftZones = settings.transportZones.map(z => ({ ...z }));
       renderSettingsPanel();

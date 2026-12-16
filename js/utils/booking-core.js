@@ -28,6 +28,62 @@ export const SKIN_TYPES = [
 export const MANUAL_TRANSPORT_ID = 'manual';
 export const MANUAL_TRANSPORT_LABEL = 'Lain-lain (Kira Manual)';
 
+export const DEFAULT_QUOTATION_TEMPLATE = [
+  '✨ *MAKEUP SERVICE QUOTATION* ✨',
+  'No. Rujukan: {{bookingCode}}',
+  '',
+  '*Customer Details*',
+  'Nama: {{clientName}}',
+  'Tarikh: {{eventDate}}',
+  'Majlis: {{eventType}}',
+  'No. Telefon: {{phone}}',
+  'Alamat: {{fullAddress}}',
+  'Waktu Majlis: {{eventStartTime}}',
+  'Nak Siap Pukul: {{readyByTime}} (Anggaran mula makeup: {{makeupStartTime}})',
+  'Pax: {{pax}} orang',
+  'Jenis Kulit: {{skinType}}',
+  '',
+  '*Makeup Package & Transport*',
+  '• Pakej: {{package}}',
+  '• Transport: {{transport}}',
+  '',
+  '*Optional Add-Ons*',
+  '{{addons}}',
+  '',
+  '*Ringkasan Bayaran*',
+  '• Jumlah Keseluruhan: *{{total}}*',
+  '• Deposit (Kunci Slot): *{{deposit}}*',
+  '• Baki Bayaran: *{{balance}}*',
+  '',
+  '*Terma & Syarat*',
+  '1. Deposit {{deposit}} adalah tidak dikembalikan (non-refundable).',
+  '2. Slot hanya akan dikunci selepas pembayaran deposit diterima (*first pay, first served*).',
+  '3. Baki bayaran penuh wajib diselesaikan sekurang-kurangnya *1 hari sebelum majlis*.',
+  '4. Untuk Contact Lens (jika berkenaan), sila maklumkan sekurang-kurangnya 1 minggu awal.',
+  '',
+  'Jika setuju dengan quotation ini, saya akan kongsikan QR untuk pembayaran deposit. Terima kasih kerana memilih *touchbytiha.*!'
+].join('\n');
+
+export const QUOTATION_PLACEHOLDERS = [
+  '{{bookingCode}}',
+  '{{clientName}}',
+  '{{eventDate}}',
+  '{{eventType}}',
+  '{{phone}}',
+  '{{fullAddress}}',
+  '{{eventStartTime}}',
+  '{{readyByTime}}',
+  '{{makeupStartTime}}',
+  '{{pax}}',
+  '{{skinType}}',
+  '{{package}}',
+  '{{transport}}',
+  '{{addons}}',
+  '{{total}}',
+  '{{deposit}}',
+  '{{balance}}'
+];
+
 export const DEFAULT_BOOKING_SETTINGS = Object.freeze({
   whatsappNumber: '601137708023',
   depositAmount: 50,
@@ -37,7 +93,9 @@ export const DEFAULT_BOOKING_SETTINGS = Object.freeze({
   leadTimeDays: 7,
   transportZones: [
     { id: 'ipoh', name: 'Ipoh', fee: 30 }
-  ]
+  ],
+  openDates: {},
+  quotationTemplate: ''
 });
 
 const MY_DAYS = ['Ahad', 'Isnin', 'Selasa', 'Rabu', 'Khamis', 'Jumaat', 'Sabtu'];
@@ -91,6 +149,21 @@ export function normalizeBookingSettings(raw) {
     zones = DEFAULT_BOOKING_SETTINGS.transportZones.map(z => ({ ...z }));
   }
 
+  const openDates = {};
+  if (src.openDates && typeof src.openDates === 'object') {
+    for (const [key, val] of Object.entries(src.openDates)) {
+      if (!val || !/^\d{4}-\d{2}-\d{2}$/.test(key)) continue;
+      const startMin = Number.isFinite(Number(val.startMin)) ? Number(val.startMin) : OPEN_MIN;
+      const endMin = Number.isFinite(Number(val.endMin)) ? Number(val.endMin) : CLOSE_MIN;
+      openDates[key] = {
+        date: key,
+        label: String(val.label || '').trim(),
+        startMin: Math.max(0, Math.min(1380, startMin)),
+        endMin: Math.max(startMin + 60, Math.min(1440, endMin))
+      };
+    }
+  }
+
   return {
     whatsappNumber: String(src.whatsappNumber || DEFAULT_BOOKING_SETTINGS.whatsappNumber).trim(),
     depositAmount: positiveOrDefault(src.depositAmount, DEFAULT_BOOKING_SETTINGS.depositAmount, true),
@@ -98,7 +171,9 @@ export function normalizeBookingSettings(raw) {
     extraPaxHours: positiveOrDefault(src.extraPaxHours, DEFAULT_BOOKING_SETTINGS.extraPaxHours, true),
     travelBufferHours: positiveOrDefault(src.travelBufferHours, DEFAULT_BOOKING_SETTINGS.travelBufferHours, true),
     leadTimeDays: Math.round(positiveOrDefault(src.leadTimeDays, DEFAULT_BOOKING_SETTINGS.leadTimeDays, true)),
-    transportZones: zones
+    transportZones: zones,
+    openDates,
+    quotationTemplate: typeof src.quotationTemplate === 'string' ? src.quotationTemplate : ''
   };
 }
 
@@ -182,11 +257,34 @@ export function getMinBookingDateISO(leadTimeDays = 7) {
 }
 
 /**
- * Check if a date is a valid bookable weekend at or beyond leadTimeDays.
+ * Return Monday–Sunday ISO range for the current local calendar week.
+ * @param {Date} [now=new Date()]
+ * @returns {{weekStartISO: string, weekEndISO: string}}
+ */
+export function getCurrentWeekRangeISO(now = new Date()) {
+  const day = now.getDay(); // 0=Sun, 1=Mon, ... 6=Sat
+  const diffToMonday = day === 0 ? -6 : 1 - day;
+  const monday = new Date(now.getFullYear(), now.getMonth(), now.getDate() + diffToMonday, 12, 0, 0, 0);
+  const sunday = new Date(monday.getFullYear(), monday.getMonth(), monday.getDate() + 6, 12, 0, 0, 0);
+  return {
+    weekStartISO: toDateISO(monday),
+    weekEndISO: toDateISO(sunday)
+  };
+}
+
+/**
+ * Check if a date is eligible for public booking:
+ *   1. Manually opened by Admin in `openDates` (any weekday or short-notice weekend >= today, bypassing leadTimeDays), OR
+ *   2. Regular Saturday/Sunday at or beyond `today + leadTimeDays`.
  * @param {string} iso
  * @param {number} [leadTimeDays=7]
+ * @param {Object} [openDates={}]
  */
-export function isEligibleBookingDate(iso, leadTimeDays = 7) {
+export function isEligibleBookingDate(iso, leadTimeDays = 7, openDates = {}) {
+  const todayISO = toDateISO(new Date());
+  if (openDates && openDates[iso] && iso >= todayISO) {
+    return true;
+  }
   if (!isWeekendDate(iso)) return false;
   return iso >= getMinBookingDateISO(leadTimeDays);
 }
@@ -269,19 +367,23 @@ export function formatTime12h(input) {
  * @param {number} readyByMin
  * @param {number} pax
  * @param {Object} settings
+ * @param {{startMin?: number, endMin?: number}} [hoursOverride]
  */
-export function computeBookingWindow(readyByMin, pax = 1, settings = DEFAULT_BOOKING_SETTINGS) {
+export function computeBookingWindow(readyByMin, pax = 1, settings = DEFAULT_BOOKING_SETTINGS, hoursOverride = null) {
   const safePax = Math.max(1, Math.min(20, Math.round(Number(pax) || 1)));
   const baseHrs = Number(settings.baseDurationHours) || DEFAULT_BOOKING_SETTINGS.baseDurationHours;
   const extraHrs = Number(settings.extraPaxHours) >= 0 ? Number(settings.extraPaxHours) : DEFAULT_BOOKING_SETTINGS.extraPaxHours;
   const bufferHrs = Number(settings.travelBufferHours) >= 0 ? Number(settings.travelBufferHours) : DEFAULT_BOOKING_SETTINGS.travelBufferHours;
+
+  const openMin = Number.isFinite(Number(hoursOverride?.startMin)) ? Number(hoursOverride.startMin) : OPEN_MIN;
+  const closeMin = Number.isFinite(Number(hoursOverride?.endMin)) ? Number(hoursOverride.endMin) : CLOSE_MIN;
 
   const makeupDurationMin = Math.round((baseHrs + (safePax - 1) * extraHrs) * 60);
   const travelBufferMin = Math.round(bufferHrs * 60);
   const makeupStartMin = readyByMin - makeupDurationMin;
   const blockStartMin = makeupStartMin;
   const blockEndMin = readyByMin + travelBufferMin;
-  const inOperatingHours = makeupStartMin >= OPEN_MIN && readyByMin <= CLOSE_MIN;
+  const inOperatingHours = makeupStartMin >= openMin && readyByMin <= closeMin;
 
   return {
     pax: safePax,
@@ -324,20 +426,23 @@ export function getDaySlots(dayAvail) {
 }
 
 /**
- * Generate all `readyByTime` options (30-min steps within 05:00–20:00) for a given day & pax,
+ * Generate all `readyByTime` options (30-min steps within operating hours) for a given day & pax,
  * flagging which options conflict with locked slots or blocked full day.
  *
  * @param {Object|null|undefined} dayAvail
  * @param {number} pax
  * @param {Object} settings
+ * @param {{startMin?: number, endMin?: number}|null} [hoursOverride]
  */
-export function getReadyBySlotOptions(dayAvail, pax = 1, settings = DEFAULT_BOOKING_SETTINGS) {
+export function getReadyBySlotOptions(dayAvail, pax = 1, settings = DEFAULT_BOOKING_SETTINGS, hoursOverride = null) {
   const blockedFullDay = Boolean(dayAvail?.blockedFullDay);
   const existingSlots = getDaySlots(dayAvail);
+  const openMin = Number.isFinite(Number(hoursOverride?.startMin)) ? Number(hoursOverride.startMin) : OPEN_MIN;
+  const closeMin = Number.isFinite(Number(hoursOverride?.endMin)) ? Number(hoursOverride.endMin) : CLOSE_MIN;
   const options = [];
 
-  for (let readyByMin = OPEN_MIN + SLOT_STEP_MIN; readyByMin <= CLOSE_MIN; readyByMin += SLOT_STEP_MIN) {
-    const win = computeBookingWindow(readyByMin, pax, settings);
+  for (let readyByMin = openMin + SLOT_STEP_MIN; readyByMin <= closeMin; readyByMin += SLOT_STEP_MIN) {
+    const win = computeBookingWindow(readyByMin, pax, settings, hoursOverride);
     if (!win.inOperatingHours) continue;
 
     let available = !blockedFullDay;
@@ -559,7 +664,8 @@ export function buildClientWhatsAppMessage(data, { isQuestion = false, lang = 'b
 }
 
 /**
- * Format Tiha's official Admin WhatsApp Quotation message.
+ * Format Tiha's official Admin WhatsApp Quotation message using either her
+ * custom template (`settings.quotationTemplate`) or `DEFAULT_QUOTATION_TEMPLATE`.
  * @param {Object} booking
  * @param {Object} settings
  */
@@ -587,41 +693,33 @@ export function buildQuotationWhatsAppMessage(booking, settings = DEFAULT_BOOKIN
     ? formatTime12h(Number(booking.startMin))
     : '—';
 
-  const lines = [
-    '✨ *MAKEUP SERVICE QUOTATION* ✨',
-    `No. Rujukan: ${booking.bookingCode || '—'}`,
-    '',
-    '*Customer Details*',
-    `Nama: ${booking.clientName || '—'}`,
-    `Tarikh: ${formatDateMY(booking.eventDate, { fullMonth: true })}`,
-    `Majlis: ${booking.eventType || '—'}`,
-    `No. Telefon: ${booking.phone || '—'}`,
-    `Alamat: ${booking.fullAddress || '—'}`,
-    `Waktu Majlis: ${booking.eventStartTime ? formatTime12h(booking.eventStartTime) : '—'}`,
-    `Nak Siap Pukul: ${booking.readyByTime ? formatTime12h(booking.readyByTime) : '—'} (Anggaran mula makeup: ${makeupStartText})`,
-    `Pax: ${paxCount} orang`,
-    `Jenis Kulit: ${booking.skinType || '—'}`,
-    '',
-    '*Makeup Package & Transport*',
-    `• Pakej: ${pkgLine}`,
-    `• Transport: ${transportLine}`,
-    '',
-    '*Optional Add-Ons*',
-    addonsBlock,
-    '',
-    '*Ringkasan Bayaran*',
-    `• Jumlah Keseluruhan: *${formatRM(total)}*`,
-    `• Deposit (Kunci Slot): *${formatRM(deposit)}*`,
-    `• Baki Bayaran: *${formatRM(balance)}*`,
-    '',
-    '*Terma & Syarat*',
-    `1. Deposit ${formatRM(deposit)} adalah tidak dikembalikan (non-refundable).`,
-    '2. Slot hanya akan dikunci selepas pembayaran deposit diterima (*first pay, first served*).',
-    '3. Baki bayaran penuh wajib diselesaikan sekurang-kurangnya *1 hari sebelum majlis*.',
-    '4. Untuk Contact Lens (jika berkenaan), sila maklumkan sekurang-kurangnya 1 minggu awal.',
-    '',
-    'Jika setuju dengan quotation ini, saya akan kongsikan QR untuk pembayaran deposit. Terima kasih kerana memilih *touchbytiha.*!'
-  ];
+  const template = (settings?.quotationTemplate && settings.quotationTemplate.trim())
+    ? settings.quotationTemplate
+    : DEFAULT_QUOTATION_TEMPLATE;
 
-  return lines.join('\n');
+  const replacements = {
+    '{{bookingCode}}': booking.bookingCode || '—',
+    '{{clientName}}': booking.clientName || '—',
+    '{{eventDate}}': formatDateMY(booking.eventDate, { fullMonth: true }),
+    '{{eventType}}': booking.eventType || '—',
+    '{{phone}}': booking.phone || '—',
+    '{{fullAddress}}': booking.fullAddress || '—',
+    '{{eventStartTime}}': booking.eventStartTime ? formatTime12h(booking.eventStartTime) : '—',
+    '{{readyByTime}}': booking.readyByTime ? formatTime12h(booking.readyByTime) : '—',
+    '{{makeupStartTime}}': makeupStartText,
+    '{{pax}}': String(paxCount),
+    '{{skinType}}': booking.skinType || '—',
+    '{{package}}': pkgLine,
+    '{{transport}}': transportLine,
+    '{{addons}}': addonsBlock,
+    '{{total}}': formatRM(total),
+    '{{deposit}}': formatRM(deposit),
+    '{{balance}}': formatRM(balance)
+  };
+
+  let output = template;
+  for (const [token, value] of Object.entries(replacements)) {
+    output = output.replaceAll(token, value);
+  }
+  return output;
 }

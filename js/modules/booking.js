@@ -458,6 +458,7 @@ function renderCalendar() {
   labelEl.textContent = formatMonthYearMY(state.viewYear, state.viewMonth, lang);
 
   const now = new Date();
+  const todayISO = toDateISO(now);
   const atMinMonth = state.viewYear === now.getFullYear() && state.viewMonth === now.getMonth();
   if (prevBtn) prevBtn.disabled = atMinMonth;
 
@@ -466,6 +467,10 @@ function renderCalendar() {
   if (leadNote) {
     leadNote.textContent = t('booking.leadNote', { days: settings.leadTimeDays });
   }
+
+  const hasFutureOpenDates = Object.keys(settings.openDates || {}).some(d => d >= todayISO);
+  const extraLegend = $('#cal-legend-extra');
+  if (extraLegend) extraLegend.hidden = !hasFutureOpenDates;
 
   grid.textContent = '';
 
@@ -484,13 +489,15 @@ function renderCalendar() {
     const dateObj = new Date(state.viewYear, state.viewMonth, day, 12, 0, 0, 0);
     const iso = toDateISO(dateObj);
     const weekend = isWeekendDate(iso);
-    const eligible = weekend && iso >= minDateISO;
+    const isExtraOpen = Boolean(settings.openDates?.[iso]) && iso >= todayISO;
+    const eligible = isExtraOpen || (weekend && iso >= minDateISO);
     const isSelected = iso === state.selectedDate;
 
     const btn = document.createElement('button');
     btn.type = 'button';
     btn.className = 'cal-day';
-    if (weekend) btn.classList.add('is-weekend');
+    if (isExtraOpen) btn.classList.add('is-extra-open');
+    else if (weekend) btn.classList.add('is-weekend');
     if (isSelected) btn.classList.add('is-selected');
     btn.textContent = String(day);
     btn.disabled = !eligible;
@@ -563,10 +570,12 @@ function renderTimeSlots() {
   const grid = $('#booking-slots');
   const statusEl = $('#booking-slots-status');
   const schedulePreview = $('#booking-schedule-preview');
+  const morningNote = $('#booking-morning-note');
   if (!grid || !statusEl) return;
 
   grid.textContent = '';
   if (schedulePreview) schedulePreview.hidden = true;
+  if (morningNote) morningNote.hidden = true;
 
   if (!state.selectedDate) {
     statusEl.textContent = t('booking.slotsPickDate');
@@ -580,7 +589,8 @@ function renderTimeSlots() {
     return;
   }
 
-  const options = getReadyBySlotOptions(state.dayAvailability, state.pax, settings);
+  const openOverride = settings.openDates?.[state.selectedDate] || null;
+  const options = getReadyBySlotOptions(state.dayAvailability, state.pax, settings, openOverride);
 
   if (state.dayAvailability?.blockedFullDay || !options.some(o => o.available)) {
     statusEl.textContent = state.dayAvailability?.blockedFullDay
@@ -625,6 +635,11 @@ function renderTimeSlots() {
         duration: formatDurationMY(chosen.makeupDurationMin, lang)
       });
       schedulePreview.hidden = false;
+
+      if (morningNote) {
+        morningNote.textContent = t('booking.morningChargeNote');
+        morningNote.hidden = chosen.readyByMin > 450; // Show for 7:30 AM (450 min) or earlier
+      }
     }
   }
 }
@@ -753,8 +768,9 @@ function updateSummary() {
 function collectFormValues() {
   const snap = computeSelectionSnapshot();
   const readyByMin = state.selectedReadyBy ? hhmmToMinutes(state.selectedReadyBy) : NaN;
+  const openOverride = state.selectedDate ? (settings.openDates?.[state.selectedDate] || null) : null;
   const win = Number.isFinite(readyByMin)
-    ? computeBookingWindow(readyByMin, state.pax, settings)
+    ? computeBookingWindow(readyByMin, state.pax, settings, openOverride)
     : null;
 
   return {
@@ -794,7 +810,7 @@ function hideFormError() {
 }
 
 function validateBookingForm(values) {
-  if (!values.eventDate || !isEligibleBookingDate(values.eventDate, settings.leadTimeDays)) {
+  if (!values.eventDate || !isEligibleBookingDate(values.eventDate, settings.leadTimeDays, settings.openDates)) {
     showFormError(t('booking.errDate', { days: settings.leadTimeDays }));
     $('#cal-days')?.scrollIntoView({ behavior: 'smooth', block: 'center' });
     return false;
@@ -848,7 +864,8 @@ async function handleBookingSubmit(event) {
 
   try {
     const latestDay = await fetchJsonNoStore(`${DATABASE_URL}/availability/${values.eventDate}.json`);
-    const freshOptions = getReadyBySlotOptions(latestDay, values.pax, settings);
+    const openOverride = settings.openDates?.[values.eventDate] || null;
+    const freshOptions = getReadyBySlotOptions(latestDay, values.pax, settings, openOverride);
     const chosenSlot = freshOptions.find(o => o.readyByHHMM === values.readyByTime);
     if (!chosenSlot || !chosenSlot.available) {
       state.dayAvailability = latestDay;
