@@ -526,6 +526,7 @@ function renderAdminCalendar() {
       btn.addEventListener('click', () => {
         calSelectedDate = iso;
         renderAdminCalendar();
+        revealAdminDayPanel();
       });
     }
 
@@ -533,6 +534,22 @@ function renderAdminCalendar() {
   }
 
   renderAdminCalendarDayPanel(byDate, todayISO);
+}
+
+function revealAdminDayPanel() {
+  const panel = $('#admin-cal-day-panel');
+  if (!panel) return;
+
+  panel.classList.remove('is-updated');
+  // Restart subtle highlight pulse so the eye catches the updated day
+  void panel.offsetWidth;
+  panel.classList.add('is-updated');
+
+  const rect = panel.getBoundingClientRect();
+  const fullyVisible = rect.top >= 72 && rect.bottom <= window.innerHeight - 16;
+  if (!fullyVisible) {
+    panel.scrollIntoView({ behavior: 'smooth', block: 'nearest' });
+  }
 }
 
 function renderAdminCalendarDayPanel(byDate, todayISO) {

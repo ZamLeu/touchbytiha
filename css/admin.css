@@ -1994,6 +1994,16 @@ textarea.input { resize: vertical; line-height: 1.6; padding: var(--space-md); }
   background: var(--bg-elevated);
   border: 1px solid var(--border);
   border-radius: var(--radius-lg);
+  scroll-margin-bottom: 24px;
+}
+
+.acal-day-panel.is-updated {
+  animation: acal-panel-flash 500ms ease-out;
+}
+
+@keyframes acal-panel-flash {
+  0%   { border-color: #9e5b40; box-shadow: 0 0 0 3px var(--accent-soft); }
+  100% { border-color: var(--border); box-shadow: 0 0 0 0 transparent; }
 }
 
 .acal-hint {
