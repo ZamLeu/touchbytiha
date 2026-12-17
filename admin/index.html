@@ -177,6 +177,61 @@
           </div>
         </div>
 
+        <!-- Collapsible Booking Calendar (Current Month & Onward) -->
+        <section class="admin-cal-card" id="admin-cal-card" aria-label="Booking calendar">
+          <div class="acal-head">
+            <div class="acal-title-row">
+              <h3 data-i18n="admin.cal.title">Booking Calendar</h3>
+              <button class="btn btn-ghost btn-sm" type="button" id="admin-cal-toggle" aria-expanded="true" aria-controls="admin-cal-body" data-i18n="admin.cal.hide">Hide</button>
+            </div>
+            <div class="acal-nav" id="admin-cal-nav">
+              <button class="icon-btn month-nav-btn" type="button" id="admin-cal-prev" data-i18n-aria="admin.month.prev" aria-label="Previous month">
+                <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><polyline points="15 18 9 12 15 6"></polyline></svg>
+              </button>
+              <strong class="acal-month-label" id="admin-cal-month">December 2026</strong>
+              <button class="icon-btn month-nav-btn" type="button" id="admin-cal-next" data-i18n-aria="admin.month.next" aria-label="Next month">
+                <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><polyline points="9 18 15 12 9 6"></polyline></svg>
+              </button>
+            </div>
+          </div>
+
+          <div class="acal-body" id="admin-cal-body">
+            <div class="acal-weekdays" aria-hidden="true">
+              <span data-i18n="cal.d0">Mon</span>
+              <span data-i18n="cal.d1">Tue</span>
+              <span data-i18n="cal.d2">Wed</span>
+              <span data-i18n="cal.d3">Thu</span>
+              <span data-i18n="cal.d4">Fri</span>
+              <span class="is-wk" data-i18n="cal.d5">Sat</span>
+              <span class="is-wk" data-i18n="cal.d6">Sun</span>
+            </div>
+
+            <div class="acal-days" id="admin-cal-days" role="group" aria-label="Upcoming dates"></div>
+
+            <div class="acal-legend" aria-hidden="true">
+              <span class="acal-leg"><span class="acal-dot dot-confirmed"></span> <span data-i18n="admin.cal.legendConfirmed">Confirmed</span></span>
+              <span class="acal-leg"><span class="acal-dot dot-pending"></span> <span data-i18n="admin.cal.legendPending">Pending</span></span>
+              <span class="acal-leg"><span class="acal-dot dot-conflict"></span> <span data-i18n="admin.cal.legendConflict">Conflict</span></span>
+              <span class="acal-leg"><span class="acal-dot dot-blocked"></span> <span data-i18n="admin.cal.legendBlocked">Blocked</span></span>
+            </div>
+
+            <div class="acal-day-panel" id="admin-cal-day-panel" aria-live="polite">
+              <p class="acal-hint" id="admin-cal-hint" data-i18n="admin.cal.pickHint">Tap any date from today onwards to see client details.</p>
+              <div id="admin-cal-day-content" hidden>
+                <div class="acal-day-head">
+                  <div>
+                    <strong class="acal-day-title" id="admin-cal-day-title"></strong>
+                    <span class="acal-day-meta" id="admin-cal-day-meta"></span>
+                  </div>
+                  <button class="btn btn-secondary btn-sm" type="button" id="admin-cal-add-btn" data-i18n="admin.cal.addForDate">+ Add Manual for this date</button>
+                </div>
+                <div class="acal-day-notices" id="admin-cal-day-notices"></div>
+                <ul class="acal-day-list" id="admin-cal-day-list"></ul>
+              </div>
+            </div>
+          </div>
+        </section>
+
         <div class="filter-pills" role="group" aria-label="Filter booking status">
           <button class="filter-pill is-active" type="button" data-filter="all" aria-pressed="true"><span data-i18n="admin.filter.all">All</span> <span class="pill-count">0</span></button>
           <button class="filter-pill" type="button" data-filter="pending" aria-pressed="false"><span data-i18n="admin.filter.pending">Pending</span> <span class="pill-count">0</span></button>

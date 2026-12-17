@@ -63,6 +63,11 @@ let activeBookingId = null;
 let draftZones = [];
 let selectedMonth = toDateISO(new Date()).slice(0, 7); // YYYY-MM
 let filterByMonth = false;
+const initNow = new Date();
+let calYear = initNow.getFullYear();
+let calMonth = initNow.getMonth(); // 0..11, clamped to current month & onward
+let calSelectedDate = '';
+let calCollapsed = false;
 
 const SAMPLE_BOOKING = {
   bookingCode: 'TBT-20261226-AB2C',
@@ -98,6 +103,7 @@ export function initBookingsModule(options = {}) {
   deps = { ...deps, ...options };
   bindMonthBar();
   bindHistoryDialog();
+  bindAdminCalendar();
   bindFilterPills();
   bindDetailDialog();
   bindManualDialog();
@@ -288,6 +294,7 @@ function renderMonthlyHistoryDialog() {
 function renderDashboard() {
   renderMonthBar();
   renderKPIs();
+  renderAdminCalendar();
   renderFilterCounts();
   renderBookingList();
 }
@@ -354,6 +361,266 @@ function renderKPIs() {
     pendingTabBadge.textContent = pendingCount ? String(pendingCount) : '';
     pendingTabBadge.hidden = pendingCount === 0;
   }
+}
+
+/* ------------------------------------------------------------------ */
+/* Admin Interactive Booking Calendar (Current Month & Onward)         */
+/* ------------------------------------------------------------------ */
+
+function bindAdminCalendar() {
+  $('#admin-cal-toggle')?.addEventListener('click', () => {
+    calCollapsed = !calCollapsed;
+    syncAdminCalendarCollapse();
+  });
+
+  $('#admin-cal-prev')?.addEventListener('click', () => shiftAdminCalendar(-1));
+  $('#admin-cal-next')?.addEventListener('click', () => shiftAdminCalendar(1));
+
+  $('#admin-cal-add-btn')?.addEventListener('click', () => {
+    openManualBookingModal(calSelectedDate || undefined);
+  });
+}
+
+function syncAdminCalendarCollapse() {
+  const toggleBtn = $('#admin-cal-toggle');
+  const body = $('#admin-cal-body');
+  const nav = $('#admin-cal-nav');
+  if (body) body.hidden = calCollapsed;
+  if (nav) nav.hidden = calCollapsed;
+  if (toggleBtn) {
+    toggleBtn.setAttribute('aria-expanded', String(!calCollapsed));
+    toggleBtn.textContent = calCollapsed ? t('admin.cal.show') : t('admin.cal.hide');
+  }
+}
+
+function shiftAdminCalendar(delta) {
+  const now = new Date();
+  const minMonth = new Date(now.getFullYear(), now.getMonth(), 1, 12, 0, 0, 0);
+  const maxMonth = new Date(now.getFullYear(), now.getMonth() + 18, 1, 12, 0, 0, 0);
+  const next = new Date(calYear, calMonth + delta, 1, 12, 0, 0, 0);
+  if (next < minMonth || next > maxMonth) return;
+
+  calYear = next.getFullYear();
+  calMonth = next.getMonth();
+  renderAdminCalendar();
+}
+
+function indexUpcomingBookingsByDate() {
+  const map = new Map();
+  for (const b of bookings) {
+    if (!b.eventDate || b.status === 'cancelled') continue;
+    if (!map.has(b.eventDate)) map.set(b.eventDate, []);
+    map.get(b.eventDate).push(b);
+  }
+  for (const list of map.values()) {
+    list.sort((a, b) => (Number(a.startMin) || 0) - (Number(b.startMin) || 0));
+  }
+  return map;
+}
+
+function renderAdminCalendar() {
+  const monthLabel = $('#admin-cal-month');
+  const grid = $('#admin-cal-days');
+  const prevBtn = $('#admin-cal-prev');
+  if (!monthLabel || !grid) return;
+
+  syncAdminCalendarCollapse();
+
+  const lang = getLang();
+  const now = new Date();
+  const todayISO = toDateISO(now);
+  monthLabel.textContent = formatMonthYearMY(calYear, calMonth, lang);
+
+  if (prevBtn) {
+    prevBtn.disabled = calYear === now.getFullYear() && calMonth === now.getMonth();
+  }
+
+  const byDate = indexUpcomingBookingsByDate();
+
+  // Auto-select nearest upcoming booked date on first load if nothing selected yet
+  if (!calSelectedDate) {
+    const upcomingBookedDates = Array.from(byDate.keys())
+      .filter(d => d >= todayISO)
+      .sort();
+    if (upcomingBookedDates.length) {
+      calSelectedDate = upcomingBookedDates[0];
+    }
+  }
+
+  grid.textContent = '';
+
+  const firstOfMonth = new Date(calYear, calMonth, 1, 12, 0, 0, 0);
+  const startOffset = (firstOfMonth.getDay() + 6) % 7;
+  const daysInMonth = new Date(calYear, calMonth + 1, 0).getDate();
+
+  for (let i = 0; i < startOffset; i++) {
+    const spacer = document.createElement('span');
+    spacer.setAttribute('aria-hidden', 'true');
+    grid.appendChild(spacer);
+  }
+
+  for (let day = 1; day <= daysInMonth; day++) {
+    const dateObj = new Date(calYear, calMonth, day, 12, 0, 0, 0);
+    const iso = toDateISO(dateObj);
+    const isPast = iso < todayISO;
+    const isToday = iso === todayISO;
+    const weekend = isWeekendDate(iso);
+    const isExtraOpen = Boolean(settings.openDates?.[iso]) && !isPast;
+    const dayAvail = availability?.[iso];
+    const isBlockedFull = Boolean(dayAvail?.blockedFullDay);
+    const dayBookings = byDate.get(iso) || [];
+
+    const hasConfirmed = dayBookings.some(b => b.status === 'confirmed' || b.status === 'completed');
+    const hasPending = dayBookings.some(b => b.status === 'pending');
+    const hasConflict = dayBookings.some(b => hasBookingConflict(b, bookings, availability));
+    const isSelected = iso === calSelectedDate && !isPast;
+
+    const btn = document.createElement('button');
+    btn.type = 'button';
+    btn.className = 'acal-day';
+    if (isExtraOpen) btn.classList.add('is-extra-open');
+    else if (weekend) btn.classList.add('is-weekend');
+    if (isToday) btn.classList.add('is-today');
+    if (isBlockedFull) btn.classList.add('is-blocked');
+    if (hasConflict && !isPast) btn.classList.add('is-has-conflict');
+    if (isSelected) btn.classList.add('is-selected');
+
+    btn.disabled = isPast;
+    btn.setAttribute('aria-label', formatDateMY(iso, { fullMonth: true, lang }));
+    btn.setAttribute('aria-pressed', String(isSelected));
+
+    const num = document.createElement('span');
+    num.className = 'acal-num';
+    num.textContent = String(day);
+    btn.appendChild(num);
+
+    const dots = document.createElement('span');
+    dots.className = 'acal-dots';
+    dots.setAttribute('aria-hidden', 'true');
+
+    if (!isPast) {
+      if (hasConfirmed) {
+        const dot = document.createElement('span');
+        dot.className = 'acal-dot dot-confirmed';
+        dots.appendChild(dot);
+      }
+      if (hasConflict) {
+        const dot = document.createElement('span');
+        dot.className = 'acal-dot dot-conflict';
+        dots.appendChild(dot);
+      } else if (hasPending) {
+        const dot = document.createElement('span');
+        dot.className = 'acal-dot dot-pending';
+        dots.appendChild(dot);
+      }
+      if (isBlockedFull) {
+        const dot = document.createElement('span');
+        dot.className = 'acal-dot dot-blocked';
+        dots.appendChild(dot);
+      }
+    }
+
+    btn.appendChild(dots);
+
+    if (!isPast) {
+      btn.addEventListener('click', () => {
+        calSelectedDate = iso;
+        renderAdminCalendar();
+      });
+    }
+
+    grid.appendChild(btn);
+  }
+
+  renderAdminCalendarDayPanel(byDate, todayISO);
+}
+
+function renderAdminCalendarDayPanel(byDate, todayISO) {
+  const hint = $('#admin-cal-hint');
+  const content = $('#admin-cal-day-content');
+  if (!hint || !content) return;
+
+  if (!calSelectedDate || calSelectedDate < todayISO) {
+    hint.hidden = false;
+    content.hidden = true;
+    return;
+  }
+
+  hint.hidden = true;
+  content.hidden = false;
+
+  const lang = getLang();
+  const dayBookings = byDate.get(calSelectedDate) || [];
+  const totalPax = dayBookings.reduce((sum, b) => sum + (Number(b.pax) || 1), 0);
+
+  $('#admin-cal-day-title').textContent = formatDateMY(calSelectedDate, { fullMonth: true, lang });
+  $('#admin-cal-day-meta').textContent = dayBookings.length
+    ? t('admin.cal.daySummary', { jobs: dayBookings.length, pax: totalPax })
+    : t('admin.cal.noBookings');
+
+  const noticesWrap = $('#admin-cal-day-notices');
+  noticesWrap.textContent = '';
+
+  const dayAvail = availability?.[calSelectedDate];
+  if (dayAvail?.blockedFullDay) {
+    const pill = document.createElement('span');
+    pill.className = 'acal-notice-pill';
+    pill.textContent = t('admin.cal.blockedFullDay');
+    noticesWrap.appendChild(pill);
+  }
+
+  const openEntry = settings.openDates?.[calSelectedDate];
+  if (openEntry) {
+    const pill = document.createElement('span');
+    pill.className = 'acal-notice-pill is-open';
+    const hours = `${formatTime12h(openEntry.startMin)} – ${formatTime12h(openEntry.endMin)}`;
+    pill.textContent = t('admin.cal.extraOpen', { hours });
+    noticesWrap.appendChild(pill);
+  }
+
+  const list = $('#admin-cal-day-list');
+  list.textContent = '';
+
+  dayBookings.forEach(booking => {
+    const li = document.createElement('li');
+    const conflict = hasBookingConflict(booking, bookings, availability);
+    const btn = document.createElement('button');
+    btn.type = 'button';
+    btn.className = `acal-booking-btn${conflict ? ' has-conflict' : ''}`;
+    btn.addEventListener('click', () => openBookingDetail(booking.id));
+
+    const info = document.createElement('div');
+    info.className = 'acal-booking-info';
+
+    const name = document.createElement('span');
+    name.className = 'acal-booking-name';
+    name.textContent = booking.clientName || 'Client';
+
+    const sub = document.createElement('span');
+    sub.className = 'acal-booking-sub';
+    const paxCount = Number(booking.pax) || 1;
+    sub.textContent = `${t('admin.bookings.readyBy')} ${formatTime12h(booking.readyByTime)} · ${booking.serviceTitle || 'Package'} · ${paxCount} pax`;
+
+    info.append(name, sub);
+
+    const badges = document.createElement('div');
+    badges.className = 'acal-booking-badges';
+    if (conflict) {
+      const cBadge = document.createElement('span');
+      cBadge.className = 'badge badge-conflict';
+      cBadge.textContent = t('admin.bookings.conflictBadge');
+      badges.appendChild(cBadge);
+    }
+    const meta = STATUS_META[booking.status] || { label: booking.status, cls: 'badge-muted' };
+    const sBadge = document.createElement('span');
+    sBadge.className = `badge ${meta.cls}`;
+    sBadge.textContent = t(`admin.filter.${booking.status}`) || meta.label;
+    badges.appendChild(sBadge);
+
+    btn.append(info, badges);
+    li.appendChild(btn);
+    list.appendChild(li);
+  });
 }
 
 function getScopedBookings() {
@@ -1025,7 +1292,7 @@ function bindManualDialog() {
   form.addEventListener('submit', handleManualSubmit);
 }
 
-function openManualBookingModal() {
+function openManualBookingModal(prefillDateISO) {
   const dialog = $('#manual-booking-dialog');
   const form = $('#manual-booking-form');
   if (!dialog || !form) return;
@@ -1102,9 +1369,9 @@ function openManualBookingModal() {
   manualOpt.textContent = MANUAL_TRANSPORT_LABEL;
   zoneSelect.appendChild(manualOpt);
 
-  // Default date to next Saturday
-  const defaultSat = getNextWeekendISO();
-  $('#manual-date').value = defaultSat;
+  // Default date to prefilled date (from calendar) or next Saturday
+  const defaultDate = prefillDateISO || getNextWeekendISO();
+  $('#manual-date').value = defaultDate;
   $('#manual-pax').value = '1';
   $('#manual-transport-fee').value = String(settings.transportZones[0]?.fee ?? 0);
 
@@ -1573,6 +1840,7 @@ function bindOpenDateForm() {
 
       $('#open-date-label').value = '';
       renderOpenDatesList();
+      renderAdminCalendar();
       showToast(t('admin.openDate.openedToast', { date: formatDateMY(dateISO, { lang: getLang() }) }), { duration: 4000 });
     } catch (error) {
       console.error(error);
@@ -1644,6 +1912,7 @@ async function removeOpenDate(dateISO) {
     await set(ref(db, `bookingSettings/openDates/${dateISO}`), null);
     if (settings.openDates) delete settings.openDates[dateISO];
     renderOpenDatesList();
+    renderAdminCalendar();
     showToast(t('admin.openDate.closedToast'), { duration: 4000 });
   } catch (error) {
     console.error(error);
