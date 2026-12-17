@@ -95,7 +95,9 @@ export const DEFAULT_BOOKING_SETTINGS = Object.freeze({
     { id: 'ipoh', name: 'Ipoh', fee: 30 }
   ],
   openDates: {},
-  quotationTemplate: ''
+  quotationTemplate: '',
+  defaultPublicTheme: 'auto',
+  defaultAdminTheme: 'auto'
 });
 
 const MY_DAYS = ['Ahad', 'Isnin', 'Selasa', 'Rabu', 'Khamis', 'Jumaat', 'Sabtu'];
@@ -164,6 +166,8 @@ export function normalizeBookingSettings(raw) {
     }
   }
 
+  const normalizeTheme = (val) => (val === 'light' || val === 'dark' ? val : 'auto');
+
   return {
     whatsappNumber: String(src.whatsappNumber || DEFAULT_BOOKING_SETTINGS.whatsappNumber).trim(),
     depositAmount: positiveOrDefault(src.depositAmount, DEFAULT_BOOKING_SETTINGS.depositAmount, true),
@@ -173,7 +177,9 @@ export function normalizeBookingSettings(raw) {
     leadTimeDays: Math.round(positiveOrDefault(src.leadTimeDays, DEFAULT_BOOKING_SETTINGS.leadTimeDays, true)),
     transportZones: zones,
     openDates,
-    quotationTemplate: typeof src.quotationTemplate === 'string' ? src.quotationTemplate : ''
+    quotationTemplate: typeof src.quotationTemplate === 'string' ? src.quotationTemplate : '',
+    defaultPublicTheme: normalizeTheme(src.defaultPublicTheme),
+    defaultAdminTheme: normalizeTheme(src.defaultAdminTheme)
   };
 }
 

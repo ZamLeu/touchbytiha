@@ -14,15 +14,14 @@
   <script>
     (function() {
       try {
-        var stored = localStorage.getItem('touchbytiha-theme');
-        if (stored === 'dark' || stored === 'light') {
-          // 1. Ikut apa yang user pernah pilih kat butang (kalau ada)
-          document.documentElement.setAttribute('data-theme', stored);
-        } else if (window.matchMedia('(prefers-color-scheme: dark)').matches) {
-          // 2. Kalau takde rekod, kita check phone dia. Kalau phone dark mode, web jadi dark mode.
-          document.documentElement.setAttribute('data-theme', 'dark');
-        }
-        // Kalau phone dia light mode, tak payah set atribut sebab CSS kau memang asasnya light.
+        var manual = localStorage.getItem('touchbytiha-theme-public');
+        var siteDef = localStorage.getItem('touchbytiha-default-theme-public');
+        var chosen = (manual === 'dark' || manual === 'light')
+          ? manual
+          : (siteDef === 'dark' || siteDef === 'light')
+            ? siteDef
+            : (window.matchMedia('(prefers-color-scheme: dark)').matches ? 'dark' : 'light');
+        document.documentElement.setAttribute('data-theme', chosen);
       } catch (e) {}
     })();
   </script>

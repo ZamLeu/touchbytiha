@@ -1484,9 +1484,56 @@ textarea.input { resize: vertical; line-height: 1.6; padding: var(--space-md); }
   border-color: #1d543b;
 }
 
-/* Schedule & Settings Forms */
-#panel-schedule .tool-card + .tool-card {
-  margin-top: var(--space-lg);
+/* Schedule & Settings Accordions */
+.settings-accordions {
+  display: grid;
+  gap: var(--space-sm);
+}
+
+.tool-accordion {
+  padding: 0;
+  overflow: hidden;
+}
+
+.accordion-summary {
+  list-style: none;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--space-md);
+  min-height: 56px;
+  padding: var(--space-md) var(--space-lg);
+  font-size: var(--text-base);
+  font-weight: 700;
+  color: var(--fg);
+  cursor: pointer;
+  user-select: none;
+  transition: background var(--transition-fast);
+}
+
+.accordion-summary::-webkit-details-marker { display: none; }
+
+.accordion-summary:hover {
+  background: var(--accent-soft);
+}
+
+.accordion-chevron {
+  flex-shrink: 0;
+  color: var(--fg-muted);
+  transition: transform var(--transition-base), color var(--transition-fast);
+}
+
+.tool-accordion[open] > .accordion-summary {
+  border-bottom: 1px solid var(--border);
+}
+
+.tool-accordion[open] > .accordion-summary .accordion-chevron {
+  transform: rotate(180deg);
+  color: var(--accent-hover);
+}
+
+.accordion-body {
+  padding: var(--space-lg);
 }
 
 .settings-form {

@@ -369,6 +369,16 @@ export const TRANSLATIONS = {
     'admin.settings.save': 'Save Settings',
     'admin.settings.savedToast': 'Booking settings saved.',
 
+    'admin.theme.title': 'Default Theme (Light / Dark)',
+    'admin.theme.hint': 'Choose the default appearance for new visitors on the Frontpage and for the Admin panel.',
+    'admin.theme.publicLabel': 'Frontpage Default',
+    'admin.theme.adminLabel': 'Admin Panel Default',
+    'admin.theme.auto': 'Follow Device',
+    'admin.theme.light': 'Light Mode',
+    'admin.theme.dark': 'Dark Mode',
+    'admin.theme.save': 'Save Theme Defaults',
+    'admin.theme.savedToast': 'Default themes updated.',
+
     // Admin — CMS Tabs & Common Actions
     'admin.cms.reorder': 'Reorder',
     'admin.cms.done': 'Done',
@@ -756,6 +766,16 @@ export const TRANSLATIONS = {
     'admin.settings.addZone': '+ Tambah',
     'admin.settings.save': 'Simpan Tetapan',
     'admin.settings.savedToast': 'Tetapan tempahan disimpan.',
+
+    'admin.theme.title': 'Tema Lalai (Cerah / Gelap)',
+    'admin.theme.hint': 'Pilih tema lalai untuk pelawat baru di laman utama (Frontpage) dan untuk panel Admin.',
+    'admin.theme.publicLabel': 'Tema Lalai Laman Utama',
+    'admin.theme.adminLabel': 'Tema Lalai Panel Admin',
+    'admin.theme.auto': 'Ikut Telefon',
+    'admin.theme.light': 'Mod Cerah',
+    'admin.theme.dark': 'Mod Gelap',
+    'admin.theme.save': 'Simpan Tema Lalai',
+    'admin.theme.savedToast': 'Tema lalai telah dikemaskini.',
 
     // Admin — CMS Tabs & Common Actions
     'admin.cms.reorder': 'Susun Semula',

@@ -13,6 +13,7 @@
 import { $ } from '../utils/dom.js';
 import { DATABASE_URL } from '../firebase-config.js';
 import { getLang, t } from '../utils/i18n.js';
+import { applySiteDefaultTheme } from './theme.js';
 import {
   DEFAULT_BOOKING_SETTINGS,
   EVENT_TYPES,
@@ -96,6 +97,7 @@ export async function initBooking(services = []) {
   const remoteSettings = await fetchJsonNoStore(`${DATABASE_URL}/bookingSettings.json`);
   if (remoteSettings) {
     settings = normalizeBookingSettings(remoteSettings);
+    applySiteDefaultTheme(settings.defaultPublicTheme, { scope: 'public' });
     const updatedMin = parseDateISO(getMinBookingDateISO(settings.leadTimeDays)) || new Date();
     if (!state.selectedDate) {
       state.viewYear = updatedMin.getFullYear();

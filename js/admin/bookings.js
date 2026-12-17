@@ -14,6 +14,7 @@ import {
 } from 'https://www.gstatic.com/firebasejs/10.14.1/firebase-database.js';
 import { $, $$ } from '../utils/dom.js';
 import { getLang, t } from '../utils/i18n.js';
+import { applySiteDefaultTheme } from '../modules/theme.js';
 import { getFirebase } from './firebase.js';
 import { storeErrorMessage } from './store.js';
 import { confirmAction, showToast, renderEmpty } from './ui.js';
@@ -110,6 +111,7 @@ export function initBookingsModule(options = {}) {
   bindScheduleForm();
   bindOpenDateForm();
   bindQuotationForm();
+  bindThemeSettingsForm();
   bindSettingsForm();
 }
 
@@ -133,10 +135,15 @@ export async function loadBookingsData() {
   settings = normalizeBookingSettings(settingsSnap.val());
   draftZones = settings.transportZones.map(z => ({ ...z }));
 
+  // Sync admin & cached public default themes from Firebase
+  applySiteDefaultTheme(settings.defaultPublicTheme, { scope: 'public' });
+  applySiteDefaultTheme(settings.defaultAdminTheme, { scope: 'admin' });
+
   renderDashboard();
   renderSchedulePanel();
   renderOpenDatesList();
   renderQuotationPanel();
+  renderThemeSettingsPanel();
   renderSettingsPanel();
 }
 
@@ -2025,6 +2032,50 @@ function renderQuotationPanel() {
   textarea.value = (settings.quotationTemplate && settings.quotationTemplate.trim())
     ? settings.quotationTemplate
     : DEFAULT_QUOTATION_TEMPLATE;
+}
+
+/* ------------------------------------------------------------------ */
+/* Default Theme Settings (Frontpage & Admin)                          */
+/* ------------------------------------------------------------------ */
+
+function bindThemeSettingsForm() {
+  const form = $('#theme-settings-form');
+  if (!form) return;
+
+  form.addEventListener('submit', async (event) => {
+    event.preventDefault();
+    const btn = $('#save-theme-btn');
+    btn.disabled = true;
+    deps.setStatus('Saving…');
+
+    try {
+      const defaultPublicTheme = $('#setting-public-theme')?.value || 'auto';
+      const defaultAdminTheme = $('#setting-admin-theme')?.value || 'auto';
+
+      const { db } = getFirebase();
+      await update(ref(db, 'bookingSettings'), { defaultPublicTheme, defaultAdminTheme });
+
+      settings.defaultPublicTheme = defaultPublicTheme;
+      settings.defaultAdminTheme = defaultAdminTheme;
+
+      applySiteDefaultTheme(defaultPublicTheme, { scope: 'public' });
+      applySiteDefaultTheme(defaultAdminTheme, { scope: 'admin', forcePreview: true });
+      showToast(t('admin.theme.savedToast'), { duration: 4000 });
+    } catch (error) {
+      console.error(error);
+      showToast(storeErrorMessage(error), { duration: 8000 });
+    } finally {
+      btn.disabled = false;
+      deps.setStatus('');
+    }
+  });
+}
+
+function renderThemeSettingsPanel() {
+  const pubSel = $('#setting-public-theme');
+  const admSel = $('#setting-admin-theme');
+  if (pubSel) pubSel.value = settings.defaultPublicTheme || 'auto';
+  if (admSel) admSel.value = settings.defaultAdminTheme || 'auto';
 }
 
 /* ------------------------------------------------------------------ */

@@ -14,12 +14,14 @@
   <script>
     (function () {
       try {
-        var stored = localStorage.getItem('touchbytiha-theme');
-        if (stored === 'dark' || stored === 'light') {
-          document.documentElement.setAttribute('data-theme', stored);
-        } else if (window.matchMedia('(prefers-color-scheme: dark)').matches) {
-          document.documentElement.setAttribute('data-theme', 'dark');
-        }
+        var manual = localStorage.getItem('touchbytiha-theme-admin');
+        var siteDef = localStorage.getItem('touchbytiha-default-theme-admin');
+        var chosen = (manual === 'dark' || manual === 'light')
+          ? manual
+          : (siteDef === 'dark' || siteDef === 'light')
+            ? siteDef
+            : (window.matchMedia('(prefers-color-scheme: dark)').matches ? 'dark' : 'light');
+        document.documentElement.setAttribute('data-theme', chosen);
       } catch (e) {}
     })();
   </script>
@@ -249,163 +251,216 @@
           <h2 data-i18n="admin.schedule.title">Schedule &amp; Settings</h2>
         </div>
 
-        <div class="tool-card">
-          <h3 data-i18n="admin.schedule.blockTitle">Block Date / Time</h3>
-          <p class="panel-hint" data-i18n="admin.schedule.blockHint">Block a full weekend day or specific time window (e.g. personal leave) so clients cannot book those slots.</p>
-          <form id="block-schedule-form" class="settings-form">
-            <label class="field">
-              <span class="field-label" data-i18n="admin.schedule.date">Date</span>
-              <input class="input" type="date" id="block-date" required>
-            </label>
+        <div class="settings-accordions">
+          <details class="tool-card tool-accordion" open>
+            <summary class="accordion-summary">
+              <span data-i18n="admin.schedule.blockTitle">Block Date / Time</span>
+              <svg class="accordion-chevron" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><polyline points="6 9 12 15 18 9"></polyline></svg>
+            </summary>
+            <div class="accordion-body">
+              <p class="panel-hint" data-i18n="admin.schedule.blockHint">Block a full weekend day or specific time window (e.g. personal leave) so clients cannot book those slots.</p>
+              <form id="block-schedule-form" class="settings-form">
+                <label class="field">
+                  <span class="field-label" data-i18n="admin.schedule.date">Date</span>
+                  <input class="input" type="date" id="block-date" required>
+                </label>
 
-            <div class="radio-group" role="radiogroup" aria-label="Block mode">
-              <label class="radio-pill">
-                <input type="radio" name="blockMode" value="full" checked>
-                <span data-i18n="admin.schedule.fullDay">Block full day</span>
-              </label>
-              <label class="radio-pill">
-                <input type="radio" name="blockMode" value="range">
-                <span data-i18n="admin.schedule.timeRange">Specific time range</span>
-              </label>
+                <div class="radio-group" role="radiogroup" aria-label="Block mode">
+                  <label class="radio-pill">
+                    <input type="radio" name="blockMode" value="full" checked>
+                    <span data-i18n="admin.schedule.fullDay">Block full day</span>
+                  </label>
+                  <label class="radio-pill">
+                    <input type="radio" name="blockMode" value="range">
+                    <span data-i18n="admin.schedule.timeRange">Specific time range</span>
+                  </label>
+                </div>
+
+                <div class="field-row" id="block-range-fields" hidden>
+                  <label class="field">
+                    <span class="field-label" data-i18n="admin.schedule.from">From</span>
+                    <select class="input" id="block-start-time"></select>
+                  </label>
+                  <label class="field">
+                    <span class="field-label" data-i18n="admin.schedule.to">To</span>
+                    <select class="input" id="block-end-time"></select>
+                  </label>
+                </div>
+
+                <label class="field">
+                  <span class="field-label" data-i18n="admin.schedule.label">Label (optional)</span>
+                  <input class="input" type="text" id="block-label" data-i18n-placeholder="admin.schedule.labelPh" placeholder="e.g. Personal leave / Private event">
+                </label>
+
+                <button class="btn btn-primary" type="submit" id="block-submit-btn" data-i18n="admin.schedule.blockBtn">Block Slot</button>
+              </form>
+
+              <h4 class="list-title" data-i18n="admin.schedule.activeTitle">Locked Slots &amp; Active Blocks</h4>
+              <ul class="admin-list" id="list-availability-blocks"></ul>
             </div>
+          </details>
 
-            <div class="field-row" id="block-range-fields" hidden>
-              <label class="field">
-                <span class="field-label" data-i18n="admin.schedule.from">From</span>
-                <select class="input" id="block-start-time"></select>
-              </label>
-              <label class="field">
-                <span class="field-label" data-i18n="admin.schedule.to">To</span>
-                <select class="input" id="block-end-time"></select>
-              </label>
+          <details class="tool-card tool-accordion">
+            <summary class="accordion-summary">
+              <span data-i18n="admin.openDate.title">Open Extra Date (Any Day)</span>
+              <svg class="accordion-chevron" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><polyline points="6 9 12 15 18 9"></polyline></svg>
+            </summary>
+            <div class="accordion-body">
+              <p class="panel-hint" data-i18n="admin.openDate.hint">Open a specific weekday or short-notice weekend date so clients can book immediately (bypasses the 7-day lead time).</p>
+              <form id="open-date-form" class="settings-form">
+                <label class="field">
+                  <span class="field-label" data-i18n="admin.openDate.date">Date to Open</span>
+                  <input class="input" type="date" id="open-date-input" required>
+                </label>
+
+                <div class="radio-group" role="radiogroup" aria-label="Operating hours mode">
+                  <label class="radio-pill">
+                    <input type="radio" name="openHoursMode" value="default" checked>
+                    <span data-i18n="admin.openDate.defaultHours">Default hours (5:00 AM – 8:00 PM)</span>
+                  </label>
+                  <label class="radio-pill">
+                    <input type="radio" name="openHoursMode" value="custom">
+                    <span data-i18n="admin.openDate.customHours">Custom hours</span>
+                  </label>
+                </div>
+
+                <div class="field-row" id="open-hours-fields" hidden>
+                  <label class="field">
+                    <span class="field-label" data-i18n="admin.schedule.from">From</span>
+                    <select class="input" id="open-start-time"></select>
+                  </label>
+                  <label class="field">
+                    <span class="field-label" data-i18n="admin.schedule.to">To</span>
+                    <select class="input" id="open-end-time"></select>
+                  </label>
+                </div>
+
+                <label class="field">
+                  <span class="field-label" data-i18n="admin.openDate.label">Note (optional)</span>
+                  <input class="input" type="text" id="open-date-label" data-i18n-placeholder="admin.openDate.labelPh" placeholder="e.g. Public holiday / Annual leave">
+                </label>
+
+                <button class="btn btn-primary" type="submit" id="open-date-submit" data-i18n="admin.openDate.submit">Open Date</button>
+              </form>
+
+              <h4 class="list-title" data-i18n="admin.openDate.activeTitle">Extra Opened Dates</h4>
+              <ul class="admin-list" id="list-open-dates"></ul>
             </div>
+          </details>
 
-            <label class="field">
-              <span class="field-label" data-i18n="admin.schedule.label">Label (optional)</span>
-              <input class="input" type="text" id="block-label" data-i18n-placeholder="admin.schedule.labelPh" placeholder="e.g. Personal leave / Private event">
-            </label>
+          <details class="tool-card tool-accordion">
+            <summary class="accordion-summary">
+              <span data-i18n="admin.settings.title">Booking Settings</span>
+              <svg class="accordion-chevron" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><polyline points="6 9 12 15 18 9"></polyline></svg>
+            </summary>
+            <div class="accordion-body">
+              <p class="panel-hint" data-i18n="admin.settings.hint">Configure your WhatsApp number, deposit amount, makeup durations, lead time, and transport zones.</p>
+              <form id="booking-settings-form" class="settings-form">
+                <label class="field">
+                  <span class="field-label" data-i18n="admin.settings.whatsapp">WhatsApp Number (without +)</span>
+                  <input class="input" type="tel" id="setting-whatsapp" placeholder="601137708023" required>
+                </label>
 
-            <button class="btn btn-primary" type="submit" id="block-submit-btn" data-i18n="admin.schedule.blockBtn">Block Slot</button>
-          </form>
+                <div class="field-row">
+                  <label class="field">
+                    <span class="field-label" data-i18n="admin.settings.deposit">Deposit (RM)</span>
+                    <input class="input" type="number" id="setting-deposit" min="0" step="1" required>
+                  </label>
+                  <label class="field">
+                    <span class="field-label" data-i18n="admin.settings.leadDays">Min. Lead Time (Days)</span>
+                    <input class="input" type="number" id="setting-lead-days" min="0" step="1" required>
+                  </label>
+                </div>
 
-          <h4 class="list-title" data-i18n="admin.schedule.activeTitle">Locked Slots &amp; Active Blocks</h4>
-          <ul class="admin-list" id="list-availability-blocks"></ul>
-        </div>
+                <div class="field-row field-row-3">
+                  <label class="field">
+                    <span class="field-label" data-i18n="admin.settings.baseHrs">Base 1 Pax (Hrs)</span>
+                    <input class="input" type="number" id="setting-base-hours" min="0.5" step="0.5" required>
+                  </label>
+                  <label class="field">
+                    <span class="field-label" data-i18n="admin.settings.extraHrs">Extra Pax (Hrs)</span>
+                    <input class="input" type="number" id="setting-extra-hours" min="0" step="0.5" required>
+                  </label>
+                  <label class="field">
+                    <span class="field-label" data-i18n="admin.settings.bufferHrs">Travel Buffer (Hrs)</span>
+                    <input class="input" type="number" id="setting-buffer-hours" min="0" step="0.5" required>
+                  </label>
+                </div>
 
-        <div class="tool-card">
-          <h3 data-i18n="admin.openDate.title">Open Extra Date (Any Day)</h3>
-          <p class="panel-hint" data-i18n="admin.openDate.hint">Open a specific weekday or short-notice weekend date so clients can book immediately (bypasses the 7-day lead time).</p>
-          <form id="open-date-form" class="settings-form">
-            <label class="field">
-              <span class="field-label" data-i18n="admin.openDate.date">Date to Open</span>
-              <input class="input" type="date" id="open-date-input" required>
-            </label>
+                <div class="zones-section">
+                  <span class="field-label" data-i18n="admin.settings.zones">Transport Zones</span>
+                  <ul class="zone-list" id="transport-zones-list"></ul>
+                  <div class="zone-add-row">
+                    <input class="input" type="text" id="new-zone-name" data-i18n-placeholder="admin.settings.zonePh" placeholder="Zone name (e.g. Taiping)">
+                    <input class="input zone-fee-input" type="number" id="new-zone-fee" min="0" step="1" placeholder="RM">
+                    <button class="btn btn-secondary btn-sm" type="button" id="add-zone-btn" data-i18n="admin.settings.addZone">+ Add</button>
+                  </div>
+                </div>
 
-            <div class="radio-group" role="radiogroup" aria-label="Operating hours mode">
-              <label class="radio-pill">
-                <input type="radio" name="openHoursMode" value="default" checked>
-                <span data-i18n="admin.openDate.defaultHours">Default hours (5:00 AM – 8:00 PM)</span>
-              </label>
-              <label class="radio-pill">
-                <input type="radio" name="openHoursMode" value="custom">
-                <span data-i18n="admin.openDate.customHours">Custom hours</span>
-              </label>
+                <button class="btn btn-primary" type="submit" id="save-settings-btn" data-i18n="admin.settings.save">Save Settings</button>
+              </form>
             </div>
+          </details>
 
-            <div class="field-row" id="open-hours-fields" hidden>
-              <label class="field">
-                <span class="field-label" data-i18n="admin.schedule.from">From</span>
-                <select class="input" id="open-start-time"></select>
-              </label>
-              <label class="field">
-                <span class="field-label" data-i18n="admin.schedule.to">To</span>
-                <select class="input" id="open-end-time"></select>
-              </label>
+          <details class="tool-card tool-accordion">
+            <summary class="accordion-summary">
+              <span data-i18n="admin.quotation.title">WhatsApp Quotation Template</span>
+              <svg class="accordion-chevron" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><polyline points="6 9 12 15 18 9"></polyline></svg>
+            </summary>
+            <div class="accordion-body">
+              <p class="panel-hint" data-i18n="admin.quotation.hint">Customize the message sent when you tap "Send Quotation (WhatsApp)". Tap any tag below to insert dynamic booking details.</p>
+              <form id="quotation-template-form" class="settings-form">
+                <div class="field">
+                  <span class="field-label" data-i18n="admin.quotation.tagsLabel">Tap to insert placeholder</span>
+                  <div class="placeholder-chips" id="quotation-placeholder-chips"></div>
+                </div>
+
+                <label class="field">
+                  <span class="field-label" data-i18n="admin.quotation.templateLabel">Message Template</span>
+                  <textarea class="input quotation-textarea" id="setting-quotation-template" rows="12"></textarea>
+                </label>
+
+                <pre class="quotation-preview" id="quotation-preview-box" hidden></pre>
+
+                <div class="quotation-actions">
+                  <button class="btn btn-secondary btn-sm" type="button" id="preview-quotation-btn" data-i18n="admin.quotation.previewBtn">Preview</button>
+                  <button class="btn btn-ghost btn-sm" type="button" id="reset-quotation-btn" data-i18n="admin.quotation.resetBtn">Reset Default</button>
+                  <button class="btn btn-primary btn-sm" type="submit" id="save-quotation-btn" data-i18n="admin.quotation.saveBtn">Save Template</button>
+                </div>
+              </form>
             </div>
+          </details>
 
-            <label class="field">
-              <span class="field-label" data-i18n="admin.openDate.label">Note (optional)</span>
-              <input class="input" type="text" id="open-date-label" data-i18n-placeholder="admin.openDate.labelPh" placeholder="e.g. Public holiday / Annual leave">
-            </label>
-
-            <button class="btn btn-primary" type="submit" id="open-date-submit" data-i18n="admin.openDate.submit">Open Date</button>
-          </form>
-
-          <h4 class="list-title" data-i18n="admin.openDate.activeTitle">Extra Opened Dates</h4>
-          <ul class="admin-list" id="list-open-dates"></ul>
-        </div>
-
-        <div class="tool-card">
-          <h3 data-i18n="admin.quotation.title">WhatsApp Quotation Template</h3>
-          <p class="panel-hint" data-i18n="admin.quotation.hint">Customize the message sent when you tap "Send Quotation (WhatsApp)". Tap any tag below to insert dynamic booking details.</p>
-          <form id="quotation-template-form" class="settings-form">
-            <div class="field">
-              <span class="field-label" data-i18n="admin.quotation.tagsLabel">Tap to insert placeholder</span>
-              <div class="placeholder-chips" id="quotation-placeholder-chips"></div>
+          <details class="tool-card tool-accordion">
+            <summary class="accordion-summary">
+              <span data-i18n="admin.theme.title">Default Theme (Light / Dark)</span>
+              <svg class="accordion-chevron" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><polyline points="6 9 12 15 18 9"></polyline></svg>
+            </summary>
+            <div class="accordion-body">
+              <p class="panel-hint" data-i18n="admin.theme.hint">Choose the default appearance for new visitors on the Frontpage and for the Admin panel.</p>
+              <form id="theme-settings-form" class="settings-form">
+                <div class="field-row">
+                  <label class="field">
+                    <span class="field-label" data-i18n="admin.theme.publicLabel">Frontpage Default</span>
+                    <select class="input" id="setting-public-theme">
+                      <option value="auto" data-i18n="admin.theme.auto">Follow Device</option>
+                      <option value="light" data-i18n="admin.theme.light">Light Mode</option>
+                      <option value="dark" data-i18n="admin.theme.dark">Dark Mode</option>
+                    </select>
+                  </label>
+                  <label class="field">
+                    <span class="field-label" data-i18n="admin.theme.adminLabel">Admin Panel Default</span>
+                    <select class="input" id="setting-admin-theme">
+                      <option value="auto" data-i18n="admin.theme.auto">Follow Device</option>
+                      <option value="light" data-i18n="admin.theme.light">Light Mode</option>
+                      <option value="dark" data-i18n="admin.theme.dark">Dark Mode</option>
+                    </select>
+                  </label>
+                </div>
+                <button class="btn btn-primary" type="submit" id="save-theme-btn" data-i18n="admin.theme.save">Save Theme Defaults</button>
+              </form>
             </div>
-
-            <label class="field">
-              <span class="field-label" data-i18n="admin.quotation.templateLabel">Message Template</span>
-              <textarea class="input quotation-textarea" id="setting-quotation-template" rows="12"></textarea>
-            </label>
-
-            <pre class="quotation-preview" id="quotation-preview-box" hidden></pre>
-
-            <div class="quotation-actions">
-              <button class="btn btn-secondary btn-sm" type="button" id="preview-quotation-btn" data-i18n="admin.quotation.previewBtn">Preview</button>
-              <button class="btn btn-ghost btn-sm" type="button" id="reset-quotation-btn" data-i18n="admin.quotation.resetBtn">Reset Default</button>
-              <button class="btn btn-primary btn-sm" type="submit" id="save-quotation-btn" data-i18n="admin.quotation.saveBtn">Save Template</button>
-            </div>
-          </form>
-        </div>
-
-        <div class="tool-card">
-          <h3 data-i18n="admin.settings.title">Booking Settings</h3>
-          <p class="panel-hint" data-i18n="admin.settings.hint">Configure your WhatsApp number, deposit amount, makeup durations, lead time, and transport zones.</p>
-          <form id="booking-settings-form" class="settings-form">
-            <label class="field">
-              <span class="field-label" data-i18n="admin.settings.whatsapp">WhatsApp Number (without +)</span>
-              <input class="input" type="tel" id="setting-whatsapp" placeholder="601137708023" required>
-            </label>
-
-            <div class="field-row">
-              <label class="field">
-                <span class="field-label" data-i18n="admin.settings.deposit">Deposit (RM)</span>
-                <input class="input" type="number" id="setting-deposit" min="0" step="1" required>
-              </label>
-              <label class="field">
-                <span class="field-label" data-i18n="admin.settings.leadDays">Min. Lead Time (Days)</span>
-                <input class="input" type="number" id="setting-lead-days" min="0" step="1" required>
-              </label>
-            </div>
-
-            <div class="field-row field-row-3">
-              <label class="field">
-                <span class="field-label" data-i18n="admin.settings.baseHrs">Base 1 Pax (Hrs)</span>
-                <input class="input" type="number" id="setting-base-hours" min="0.5" step="0.5" required>
-              </label>
-              <label class="field">
-                <span class="field-label" data-i18n="admin.settings.extraHrs">Extra Pax (Hrs)</span>
-                <input class="input" type="number" id="setting-extra-hours" min="0" step="0.5" required>
-              </label>
-              <label class="field">
-                <span class="field-label" data-i18n="admin.settings.bufferHrs">Travel Buffer (Hrs)</span>
-                <input class="input" type="number" id="setting-buffer-hours" min="0" step="0.5" required>
-              </label>
-            </div>
-
-            <div class="zones-section">
-              <span class="field-label" data-i18n="admin.settings.zones">Transport Zones</span>
-              <ul class="zone-list" id="transport-zones-list"></ul>
-              <div class="zone-add-row">
-                <input class="input" type="text" id="new-zone-name" data-i18n-placeholder="admin.settings.zonePh" placeholder="Zone name (e.g. Taiping)">
-                <input class="input zone-fee-input" type="number" id="new-zone-fee" min="0" step="1" placeholder="RM">
-                <button class="btn btn-secondary btn-sm" type="button" id="add-zone-btn" data-i18n="admin.settings.addZone">+ Add</button>
-              </div>
-            </div>
-
-            <button class="btn btn-primary" type="submit" id="save-settings-btn" data-i18n="admin.settings.save">Save Settings</button>
-          </form>
+          </details>
         </div>
       </section>
 

@@ -1,19 +1,51 @@
 /**
  * touchbytiha — Theme Manager
- * Dark / Light mode with system preference detection
+ * Supports separate Light/Dark preferences for 'public' and 'admin',
+ * plus Admin-configured default themes ('auto' | 'light' | 'dark').
  */
 
-const THEME_KEY = 'touchbytiha-theme';
+let activeScope = 'public';
+
+function overrideKey(scope = activeScope) {
+  return `touchbytiha-theme-${scope}`;
+}
+
+function defaultCacheKey(scope = activeScope) {
+  return `touchbytiha-default-theme-${scope}`;
+}
+
+function readStorage(key) {
+  try {
+    return localStorage.getItem(key);
+  } catch {
+    return null;
+  }
+}
+
+function writeStorage(key, value) {
+  try {
+    if (value == null) localStorage.removeItem(key);
+    else localStorage.setItem(key, value);
+  } catch {
+    // Ignore storage quota or private mode errors
+  }
+}
 
 /**
- * Get the current effective theme
+ * Resolve effective theme ('light' | 'dark') for a scope:
+ *   1. Explicit user toggle on this device (`touchbytiha-theme-{scope}`)
+ *   2. Admin-configured default (`touchbytiha-default-theme-{scope}`)
+ *   3. Device/OS system preference (`prefers-color-scheme`)
+ * @param {'public'|'admin'} [scope]
  * @returns {'light' | 'dark'}
  */
-function getTheme() {
-  const stored = localStorage.getItem(THEME_KEY);
-  if (stored === 'light' || stored === 'dark') return stored;
-  
-  // Fall back to system preference
+function getTheme(scope = activeScope) {
+  const manual = readStorage(overrideKey(scope));
+  if (manual === 'light' || manual === 'dark') return manual;
+
+  const siteDefault = readStorage(defaultCacheKey(scope));
+  if (siteDefault === 'light' || siteDefault === 'dark') return siteDefault;
+
   return window.matchMedia('(prefers-color-scheme: dark)').matches ? 'dark' : 'light';
 }
 
@@ -24,42 +56,60 @@ function getTheme() {
 function applyTheme(theme) {
   const html = document.documentElement;
   const toggle = document.querySelector('.theme-toggle');
-  
+
   html.setAttribute('data-theme', theme);
-  
+
   if (toggle) {
-    toggle.setAttribute('aria-pressed', theme === 'dark');
+    toggle.setAttribute('aria-pressed', String(theme === 'dark'));
     toggle.setAttribute('aria-label', `Switch to ${theme === 'dark' ? 'light' : 'dark'} mode`);
   }
 }
 
 /**
- * Toggle between light and dark themes
+ * Toggle between light and dark themes for the active scope.
  */
 function toggleTheme() {
-  const current = getTheme();
+  const current = getTheme(activeScope);
   const next = current === 'dark' ? 'light' : 'dark';
-  localStorage.setItem(THEME_KEY, next);
+  writeStorage(overrideKey(activeScope), next);
   applyTheme(next);
 }
 
 /**
- * Initialize theme system
+ * Persist and apply Admin's remote default theme ('auto' | 'light' | 'dark').
+ * Only overrides the current display if the visitor hasn't manually toggled,
+ * OR when `forcePreview` is true (e.g., Admin just changed the default).
+ *
+ * @param {'auto'|'light'|'dark'} defaultTheme
+ * @param {{scope?: 'public'|'admin', forcePreview?: boolean}} [options]
  */
-export function initTheme() {
-  // Apply stored or system theme
-  applyTheme(getTheme());
-  
-  // Toggle button click
+export function applySiteDefaultTheme(defaultTheme, { scope = activeScope, forcePreview = false } = {}) {
+  const valid = defaultTheme === 'light' || defaultTheme === 'dark' ? defaultTheme : 'auto';
+  writeStorage(defaultCacheKey(scope), valid);
+
+  if (forcePreview) {
+    writeStorage(overrideKey(scope), null);
+  }
+
+  if (scope === activeScope) {
+    applyTheme(getTheme(scope));
+  }
+}
+
+/**
+ * Initialize theme system
+ * @param {{scope?: 'public'|'admin'}} [options]
+ */
+export function initTheme({ scope = 'public' } = {}) {
+  activeScope = scope === 'admin' ? 'admin' : 'public';
+  applyTheme(getTheme(activeScope));
+
   const toggle = document.querySelector('.theme-toggle');
   if (toggle) {
     toggle.addEventListener('click', toggleTheme);
   }
-  
-  // Listen for system theme changes (but only if user hasn't set a preference)
-  window.matchMedia('(prefers-color-scheme: dark)').addEventListener('change', (e) => {
-    if (!localStorage.getItem(THEME_KEY)) {
-      applyTheme(e.matches ? 'dark' : 'light');
-    }
+
+  window.matchMedia('(prefers-color-scheme: dark)').addEventListener('change', () => {
+    applyTheme(getTheme(activeScope));
   });
 }

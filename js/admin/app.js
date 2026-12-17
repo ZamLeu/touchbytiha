@@ -57,7 +57,7 @@ const reorderMode = {
   services: false
 };
 
-initTheme();
+initTheme({ scope: 'admin' });
 initI18n();
 
 window.addEventListener('touchbytiha:langchange', () => {
